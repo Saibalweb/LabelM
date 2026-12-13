@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { formatAmount, formatCurrency, formatDate } from '@/lib/format'
+import { formatCurrency, formatDate, formatWeight } from '@/lib/format'
 import { DEFAULT_LABEL_OPTIONS } from '@/lib/documentOptions'
 import {
   DEFAULT_LABEL_HEIGHT_MM,
@@ -211,7 +211,7 @@ export function LabelPrintCard({
                   className="block leading-tight font-black text-neutral-900"
                   style={text.metricValue}
                 >
-                  {formatAmount(label.weight)} g
+                  {formatWeight(label.weight)} g
                 </span>
               </Slot>
               <Slot on={options.showRate} className="flex items-baseline justify-between px-1 py-0.5">
@@ -238,7 +238,7 @@ export function LabelPrintCard({
           {/* Metrics */}
           <div className="my-auto divide-y divide-neutral-300 border-b border-black/60">
             {metricRow(options.showDate, 'DATE:', formatDate(label.date))}
-            {metricRow(options.showWeight, 'WEIGHT:', `${formatAmount(label.weight)} g`)}
+            {metricRow(options.showWeight, 'WEIGHT:', `${formatWeight(label.weight)} g`)}
             {metricRow(options.showRate, 'RATE:', `${formatCurrency(label.rate)}/g`)}
           </div>
           {/* Grand total */}

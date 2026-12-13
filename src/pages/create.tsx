@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { AlertCircle, CalendarDays, Phone, Printer, Search, X } from 'lucide-react'
@@ -6,6 +6,9 @@ import { TopNav } from '@/components/layout/TopNav'
 import { Label as FormLabel } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { CustomerFormDialog } from '@/components/customers/CustomerFormDialog'
+import { ScaleStatusChip } from '@/components/scale/ScaleStatusChip'
+import { useWeighingScale } from '@/hooks/useWeighingScale'
+import { autoConnectScale } from '@/lib/scale/store'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { setDraft, resetDraft } from '@/store/slices/draftSlice'
 import {
@@ -13,7 +16,7 @@ import {
   useCreateLabel,
   useCustomerSearchQuery,
 } from '@/hooks/queries'
-import { formatCurrency, todayISO } from '@/lib/format'
+import { formatCurrency, formatWeight, formatWeightInput, todayISO } from '@/lib/format'
 import type { Customer, CustomerInput } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -32,10 +35,28 @@ export function Create() {
   const [showCustomerList, setShowCustomerList] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
 
+  const scale = useWeighingScale()
+  const weightFocusedRef = useRef(false)
+  const handledCaptureSeq = useRef(scale.captureSeq)
+
+  useEffect(() => {
+    void autoConnectScale()
+  }, [])
+
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(customerQuery), 150)
     return () => clearTimeout(timer)
   }, [customerQuery])
+
+  useEffect(() => {
+    const capture = scale.captured
+    if (!capture) return
+    if (handledCaptureSeq.current === scale.captureSeq) return
+    handledCaptureSeq.current = scale.captureSeq
+    if (!scale.settings.autoFill || scale.paused || weightFocusedRef.current) return
+    if (capture.overload) return
+    dispatch(setDraft({ weight: formatWeightInput(capture.weightGrams) }))
+  }, [scale.captureSeq, scale.captured, scale.settings.autoFill, scale.paused, dispatch])
 
   useEffect(() => {
     if (!draft.date) dispatch(setDraft({ date: todayISO() }))
@@ -305,10 +326,16 @@ export function Create() {
                       type="number"
                       inputMode="decimal"
                       min="0"
-                      step="0.01"
+                      step="0.001"
                       value={draft.weight}
                       onChange={(e) => update({ weight: e.target.value })}
-                      placeholder="0.00"
+                      onFocus={() => {
+                        weightFocusedRef.current = true
+                      }}
+                      onBlur={() => {
+                        weightFocusedRef.current = false
+                      }}
+                      placeholder="0.000"
                       className={cn(
                         inputClasses,
                         'h-16 pr-12 font-headline-lg text-headline-lg font-bold'
@@ -318,6 +345,10 @@ export function Create() {
                       g
                     </span>
                   </div>
+                  <ScaleStatusChip
+                    className="mt-3"
+                    onUse={(grams) => dispatch(setDraft({ weight: formatWeightInput(grams) }))}
+                  />
                   <div className="mt-3 flex items-center justify-between rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5">
                     <span className="font-body-sm text-body-sm text-on-surface-variant">
                       Amount
@@ -377,7 +408,7 @@ export function Create() {
                   <div className="flex items-center justify-between">
                     <span className="text-on-surface-variant">Weight</span>
                     <span className="font-label-md text-label-md text-on-surface">
-                      {weight > 0 ? `${weight.toFixed(2)} g` : '—'}
+                      {weight > 0 ? `${formatWeight(weight)} g` : '—'}
                     </span>
                   </div>
                   <div className="mt-4 flex items-center justify-between border-t border-outline-variant pt-4">

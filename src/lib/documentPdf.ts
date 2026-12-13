@@ -1,5 +1,5 @@
 import logoDataUrl from '@/assets/brand/logo.png?inline'
-import { formatAmount, formatCurrency, formatDate, todayISO } from '@/lib/format'
+import { formatAmount, formatCurrency, formatDate, formatWeight, todayISO } from '@/lib/format'
 import { DEFAULT_INVOICE_OPTIONS, DEFAULT_LABEL_OPTIONS } from '@/lib/documentOptions'
 import { resolveCompanyHeader, resolveInvoiceCustomer } from '@/lib/invoiceDocument'
 import {
@@ -174,7 +174,7 @@ function drawLabel(
   // Metric rows: label left, value right, hairline dividers
   const rows: [boolean, string, string][] = [
     [options.showDate, 'DATE:', formatDate(label.date)],
-    [options.showWeight, 'WEIGHT:', `${formatAmount(label.weight)} g`],
+    [options.showWeight, 'WEIGHT:', `${formatWeight(label.weight)} g`],
     [options.showRate, 'RATE:', `${formatCurrency(label.rate)}/g`],
   ]
   doc.setLineWidth(0.1 * s)
@@ -352,7 +352,7 @@ function drawInvoice(
     }
     write(item.slNo, colSl, y, { size: 8.5 })
     write(formatDate(item.date), colDate, y, { size: 8.5 })
-    write(formatAmount(item.weightG), colWeight, y, { size: 8.5, align: 'right' })
+    write(formatWeight(item.weightG), colWeight, y, { size: 8.5, align: 'right' })
     write(formatAmount(item.rate), colRate, y, { size: 8.5, align: 'right' })
     write(formatAmount(item.amount), colAmount, y, { size: 8.5, bold: true, align: 'right' })
     y += 1.5
@@ -374,7 +374,7 @@ function drawInvoice(
   doc.setLineWidth(0.2)
   y += 6
   write('Total Weight', totalsX, y, { size: 9 })
-  write(`${formatAmount(invoice.totalWeight)} g`, right, y, { size: 9, bold: true, align: 'right' })
+  write(`${formatWeight(invoice.totalWeight)} g`, right, y, { size: 9, bold: true, align: 'right' })
   y += 8
   write('Total', totalsX, y, { size: 12, bold: true })
   write(formatCurrency(invoice.totalAmount), right, y, { size: 13, bold: true, align: 'right' })

@@ -26,6 +26,17 @@ export function formatAmount(value: number): string {
   })
 }
 
+export function formatWeight(value: number): string {
+  return value.toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 3,
+  })
+}
+
+export function formatWeightInput(value: number): string {
+  return String(Math.round(value * 1000) / 1000)
+}
+
 export function formatDate(date: string): string {
   return new Intl.DateTimeFormat('en-IN', {
     day: 'numeric',

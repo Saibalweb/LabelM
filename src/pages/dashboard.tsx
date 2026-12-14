@@ -433,6 +433,19 @@ export function Dashboard() {
     setSortBy('newest')
   }
 
+  const handleSearchKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return
+    const value = query.trim()
+    if (value.length < 4) return
+    e.preventDefault()
+    try {
+      const label = await labelService.getBySlNo(value)
+      if (label) navigate(`/preview/${label.id}`)
+    } catch {
+      // Fall back to the normal filtered search.
+    }
+  }
+
   const handlePrint = (label: Label) => {
     if (label.status === 'draft') {
       updateLabel.mutate({ id: label.id, patch: { status: 'printed' } })
@@ -610,6 +623,7 @@ export function Dashboard() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
                 placeholder="Search customer or SL No.."
                 className="h-12 w-full rounded-lg border border-outline-variant bg-surface pr-4 pl-10 font-label-md text-label-md text-on-surface transition-shadow placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary focus:outline-none"
               />

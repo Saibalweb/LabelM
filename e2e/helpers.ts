@@ -162,13 +162,14 @@ export async function apiCreateLabel(
   labelDate: string,
   weight: number,
   rate: number
-): Promise<void> {
+): Promise<string> {
   const headers = await apiHeaders(page, supa)
   labelCounter += 1
+  const slNo = `LBL-E2E-${Date.now().toString(36)}-${labelCounter}`
   const res = await page.request.post(`${supa.origin}/rest/v1/labels`, {
-    headers,
+    headers: { ...headers, Prefer: 'return=representation' },
     data: {
-      sl_no: `LBL-E2E-${Date.now().toString(36)}-${labelCounter}`,
+      sl_no: slNo,
       customer_id: Number(customerId),
       label_date: labelDate,
       weight,
@@ -177,6 +178,8 @@ export async function apiCreateLabel(
     },
   })
   if (!res.ok()) throw new Error(`label create failed: ${res.status()} ${await res.text()}`)
+  const [row] = (await res.json()) as { sl_no: string }[]
+  return row?.sl_no ?? slNo
 }
 
 export interface LabelRow {

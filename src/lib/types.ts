@@ -202,6 +202,7 @@ export interface LabelOptions {
   showCompanyName: boolean
   showCustomerName: boolean
   showSlNo: boolean
+  showBarcode: boolean
   showDate: boolean
   showWeight: boolean
   showAmount: boolean

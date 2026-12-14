@@ -39,12 +39,13 @@ describe('LabelPrintCard', () => {
     expect(screen.getByText(/Maira 3D Cam/i)).toBeVisible()
     expect(screen.getByText(/Bapi Da Enterprise/i)).toBeVisible()
     expect(screen.getByText('LBL-0127')).toBeVisible()
+    expect(screen.getByRole('img', { name: 'Barcode LBL-0127' })).toBeVisible()
     expect(screen.getByText('₹12,500.00')).toBeVisible()
-    // rate / phone / address are off by default: they keep their slot hidden
+    // rate keeps its hidden slot; barcode mode drops empty phone/address slots
     expect(screen.getByText(/RATE:/i)).not.toBeVisible()
     expect(screen.queryByText('9543166067')).not.toBeInTheDocument()
-    expect(screen.getByText(/TEL: 9831410835/i)).not.toBeVisible()
-    expect(screen.getByText(/Tarak Pramanick/i)).not.toBeVisible()
+    expect(screen.queryByText(/TEL: 9831410835/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Tarak Pramanick/i)).not.toBeInTheDocument()
   })
 
   it('hides fields disabled in label options', () => {
@@ -90,11 +91,35 @@ describe('LabelPrintCard', () => {
     expect(screen.getByText(/Tarak Pramanick/i)).toBeVisible()
   })
 
+  it('uses the drawn serial box when the barcode is disabled', () => {
+    render(
+      <LabelPrintCard
+        label={label}
+        company={company}
+        options={{ ...DEFAULT_LABEL_OPTIONS, showBarcode: false }}
+        widthMm={50}
+        heightMm={50}
+      />
+    )
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('Serial No.')).toBeVisible()
+    expect(screen.getByText('LBL-0127')).toBeVisible()
+  })
+
+  it('falls back to the serial text when the value cannot be encoded', () => {
+    const longSlNo = `LBL-${'9'.repeat(45)}`
+    render(<LabelPrintCard label={{ ...label, slNo: longSlNo }} widthMm={50} heightMm={50} />)
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('Serial No.')).toBeVisible()
+    expect(screen.getByText(longSlNo)).toBeVisible()
+  })
+
   it('uses the two-column layout for landscape labels', () => {
     const { container } = render(
       <LabelPrintCard label={label} company={company} widthMm={100} heightMm={50} />
     )
     expect(container.querySelector('.divide-x-2')).not.toBeNull()
+    expect(screen.getByRole('img', { name: 'Barcode LBL-0127' })).toBeVisible()
   })
 
   it('falls back to a walk-in customer and default company name', () => {

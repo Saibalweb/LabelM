@@ -35,6 +35,17 @@ describe('resolveLabelOptions', () => {
     expect(resolveLabelOptions({ showRate: false }).showRate).toBe(false)
   })
 
+  it('enables the barcode by default and respects an explicit opt-out', () => {
+    expect(resolveLabelOptions(null).showBarcode).toBe(true)
+    expect(resolveLabelOptions({ showBarcode: false }).showBarcode).toBe(false)
+  })
+
+  it('disables the barcode when the serial number is hidden', () => {
+    const resolved = resolveLabelOptions({ showSlNo: false, showBarcode: true })
+    expect(resolved.showSlNo).toBe(false)
+    expect(resolved.showBarcode).toBe(false)
+  })
+
   it('ignores unknown keys and non-boolean values', () => {
     const resolved = resolveLabelOptions({ showAmount: 'yes', somethingElse: true })
     expect(resolved.showAmount).toBe(true)

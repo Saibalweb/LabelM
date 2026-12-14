@@ -1,5 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_LABEL_OPTIONS } from '@/lib/documentOptions'
 import type { Invoice, Label } from '@/lib/types'
+
+const barcode = vi.hoisted(() => ({
+  barcodePngDataUrl: vi.fn(
+    (): { dataUrl: string; widthPx: number; heightPx: number } | null => ({
+      dataUrl: 'data:image/png;base64,barcode',
+      widthPx: 360,
+      heightPx: 50,
+    })
+  ),
+}))
 
 const pdf = vi.hoisted(() => {
   const save = vi.fn()
@@ -28,10 +39,13 @@ const pdf = vi.hoisted(() => {
       getTextDimensions,
     }
   })
-  return { jsPDF, save, addPage, text }
+  return { jsPDF, save, addPage, text, addImage }
 })
 
 vi.mock('jspdf', () => ({ jsPDF: pdf.jsPDF }))
+vi.mock('@/lib/barcode', () => ({
+  barcodePngDataUrl: barcode.barcodePngDataUrl,
+}))
 
 import { exportInvoicePdf, exportInvoicesPdf, exportLabelPdf, exportLabelsPdf } from '@/lib/documentPdf'
 
@@ -128,12 +142,48 @@ describe('exportLabelsPdf', () => {
     expect(rendered.some((line) => line.includes('₹'))).toBe(false)
   })
 
+  it('draws the barcode image when enabled', async () => {
+    await exportLabelsPdf([label])
+
+    expect(barcode.barcodePngDataUrl).toHaveBeenCalledWith('LBL-0001')
+    expect(pdf.addImage).toHaveBeenCalledWith(
+      'data:image/png;base64,barcode',
+      'PNG',
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number)
+    )
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('LBL-0001')
+  })
+
+  it('skips the barcode when the option is off', async () => {
+    await exportLabelsPdf([label], {
+      options: { ...DEFAULT_LABEL_OPTIONS, showBarcode: false },
+    })
+
+    expect(barcode.barcodePngDataUrl).not.toHaveBeenCalled()
+    expect(pdf.addImage).not.toHaveBeenCalled()
+  })
+
+  it('falls back to serial text when barcode generation fails', async () => {
+    barcode.barcodePngDataUrl.mockReturnValueOnce(null)
+    await exportLabelsPdf([label])
+
+    expect(pdf.addImage).not.toHaveBeenCalled()
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('SERIAL NO.')
+    expect(rendered).toContain('LBL-0001')
+  })
+
   it('omits disabled fields from the rendered text', async () => {
     await exportLabelsPdf([label], {
       options: {
         showCompanyName: false,
         showCustomerName: true,
         showSlNo: false,
+        showBarcode: false,
         showDate: true,
         showWeight: true,
         showAmount: true,

@@ -386,6 +386,31 @@ describe('labelService.remove / stats / counts', () => {
   })
 })
 
+describe('labelService.getBySlNo', () => {
+  it('looks up an exact serial and maps the row', async () => {
+    const { query, calls } = createChain(() => ({ data: labelRow, error: null }))
+    supabaseMock.from.mockReturnValue(query)
+
+    const label = await labelService.getBySlNo('  LBL-0001  ')
+
+    expect(filterCalls(calls, 'eq')).toEqual([['sl_no', 'LBL-0001']])
+    expect(calls.some((c) => c.method === 'maybeSingle')).toBe(true)
+    expect(label?.slNo).toBe('LBL-0001')
+  })
+
+  it('returns null when no label matches', async () => {
+    const { query } = createChain(() => ({ data: null, error: null }))
+    supabaseMock.from.mockReturnValue(query)
+    await expect(labelService.getBySlNo('LBL-9999')).resolves.toBeNull()
+  })
+
+  it('propagates lookup errors', async () => {
+    const { query } = createChain(() => ({ data: null, error: new Error('lookup failed') }))
+    supabaseMock.from.mockReturnValue(query)
+    await expect(labelService.getBySlNo('LBL-0001')).rejects.toThrow('lookup failed')
+  })
+})
+
 describe('labelService.listUnbilled', () => {
   it('filters unbilled labels within a half-open range and orders by date then id', async () => {
     const { query, calls } = createChain(() => ({ data: [labelRow], error: null }))

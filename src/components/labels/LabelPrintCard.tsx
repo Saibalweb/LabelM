@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { LabelBarcode } from '@/components/labels/LabelBarcode'
+import { isValidBarcodeValue } from '@/lib/barcode'
 import { formatCurrency, formatDate, formatWeight } from '@/lib/format'
 import { DEFAULT_LABEL_OPTIONS } from '@/lib/documentOptions'
 import {
@@ -61,6 +63,8 @@ export function LabelPrintCard({
   // Typography scale: a 50mm-short-edge label is 1x, everything scales with it.
   const s = Math.min(2.2, Math.max(0.8, Math.min(widthMm, heightMm) / 50))
   const mm = (value: number) => `${(value * s).toFixed(2)}mm`
+  const barcodeEnabled =
+    options.showSlNo && options.showBarcode && isValidBarcodeValue(label.slNo)
 
   const text = {
     company: { fontSize: mm(3.6) },
@@ -74,7 +78,7 @@ export function LabelPrintCard({
     totalValue: { fontSize: mm(3.4) },
   } as const
 
-  const headerLines = (
+  const headerLines = (compact: boolean) => (
     <>
       <Slot on={options.showCompanyName}>
         <h2
@@ -84,16 +88,33 @@ export function LabelPrintCard({
           {companyName}
         </h2>
       </Slot>
-      <Slot on={options.showPhone && labelPhone != null} className="mt-0.5">
-        <p className="font-bold text-neutral-800" style={text.sub}>
-          TEL: {labelPhone?.value ?? '—'}
-        </p>
-      </Slot>
-      <Slot on={options.showAddress && address != null} className="mt-0.5">
-        <p className="leading-tight text-neutral-600 uppercase" style={text.micro}>
-          {address ?? '—'}
-        </p>
-      </Slot>
+      {compact ? (
+        <>
+          {options.showPhone && labelPhone != null ? (
+            <p className="mt-0.5 font-bold text-neutral-800" style={text.sub}>
+              TEL: {labelPhone.value}
+            </p>
+          ) : null}
+          {options.showAddress && address != null ? (
+            <p className="mt-0.5 leading-tight text-neutral-600 uppercase" style={text.micro}>
+              {address}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <Slot on={options.showPhone && labelPhone != null} className="mt-0.5">
+            <p className="font-bold text-neutral-800" style={text.sub}>
+              TEL: {labelPhone?.value ?? '—'}
+            </p>
+          </Slot>
+          <Slot on={options.showAddress && address != null} className="mt-0.5">
+            <p className="leading-tight text-neutral-600 uppercase" style={text.micro}>
+              {address ?? '—'}
+            </p>
+          </Slot>
+        </>
+      )}
     </>
   )
 
@@ -131,13 +152,30 @@ export function LabelPrintCard({
     </Slot>
   )
 
+  const barcodeBand = (
+    <div className="w-full">
+      <LabelBarcode value={label.slNo} style={{ height: mm(5) }} />
+      <p
+        className="mt-px text-center leading-none font-black tracking-wider text-black"
+        style={text.serial}
+      >
+        {label.slNo}
+      </p>
+    </div>
+  )
+
   const metricRow = (
     on: boolean,
     rowLabel: string,
     value: string,
     valueStyle: keyof typeof text = 'metricValue'
   ) => (
-    <Slot on={on} className="flex items-baseline justify-between py-0.5">
+    <Slot
+      on={on}
+      className={`flex items-baseline justify-between ${
+        barcodeEnabled ? 'py-px' : 'py-0.5'
+      }`}
+    >
       <span className="font-medium text-neutral-600" style={text.metricLabel}>
         {rowLabel}
       </span>
@@ -173,68 +211,82 @@ export function LabelPrintCard({
       }}
     >
       {layout === 'landscape' ? (
-        <div className="flex h-full min-h-0 flex-row divide-x-2 divide-black">
-          {/* Left column: shipper identity + consignee + dispatch meta */}
-          <div className="flex w-7/12 flex-col justify-between pr-2">
-            <div className="border-b border-black pb-1">{headerLines}</div>
-            <div className="my-1 rounded-[1px] border border-black p-1">{customerBlock}</div>
-            <div className="flex items-baseline justify-between border-t border-neutral-300 pt-0.5">
-              <Slot on={options.showDate}>
-                <span className="font-semibold text-neutral-500" style={text.micro}>
-                  DATE:{' '}
-                </span>
-                <span className="font-bold text-neutral-900" style={text.serial}>
-                  {formatDate(label.date)}
-                </span>
-              </Slot>
-              <Slot on={options.showSlNo}>
-                <span className="font-semibold text-neutral-500" style={text.micro}>
-                  SL:{' '}
-                </span>
-                <span className="font-black text-neutral-900" style={text.serial}>
-                  {label.slNo}
-                </span>
-              </Slot>
+        <div className="flex h-full min-h-0 flex-col">
+          <div className="flex min-h-0 flex-1 flex-row divide-x-2 divide-black">
+            {/* Left column: shipper identity + consignee + dispatch meta */}
+            <div className="flex w-7/12 flex-col justify-between pr-2">
+              <div className="border-b border-black pb-1">{headerLines(barcodeEnabled)}</div>
+              <div className="my-1 rounded-[1px] border border-black p-1">{customerBlock}</div>
+              <div className="flex items-baseline justify-between border-t border-neutral-300 pt-0.5">
+                <Slot on={options.showDate}>
+                  <span className="font-semibold text-neutral-500" style={text.micro}>
+                    DATE:{' '}
+                  </span>
+                  <span className="font-bold text-neutral-900" style={text.serial}>
+                    {formatDate(label.date)}
+                  </span>
+                </Slot>
+                {!barcodeEnabled ? (
+                  <Slot on={options.showSlNo}>
+                    <span className="font-semibold text-neutral-500" style={text.micro}>
+                      SL:{' '}
+                    </span>
+                    <span className="font-black text-neutral-900" style={text.serial}>
+                      {label.slNo}
+                    </span>
+                  </Slot>
+                ) : null}
+              </div>
+            </div>
+            {/* Right column: weight/rate matrix + total box */}
+            <div className="flex w-5/12 flex-col justify-between pl-2">
+              <div className="rounded-[1px] border border-black">
+                <Slot on={options.showWeight} className="border-b border-black/40 p-1 text-center">
+                  <span
+                    className="block font-bold text-neutral-600 uppercase"
+                    style={text.micro}
+                  >
+                    Net Weight
+                  </span>
+                  <span
+                    className="block leading-tight font-black text-neutral-900"
+                    style={text.metricValue}
+                  >
+                    {formatWeight(label.weight)} g
+                  </span>
+                </Slot>
+                <Slot on={options.showRate} className="flex items-baseline justify-between px-1 py-0.5">
+                  <span className="font-semibold text-neutral-600" style={text.sub}>
+                    RATE:
+                  </span>
+                  <span className="font-bold text-neutral-900" style={text.sub}>
+                    {formatCurrency(label.rate)}/g
+                  </span>
+                </Slot>
+              </div>
+              {totalBox(true)}
             </div>
           </div>
-          {/* Right column: weight/rate matrix + total box */}
-          <div className="flex w-5/12 flex-col justify-between pl-2">
-            <div className="rounded-[1px] border border-black">
-              <Slot on={options.showWeight} className="border-b border-black/40 p-1 text-center">
-                <span
-                  className="block font-bold text-neutral-600 uppercase"
-                  style={text.micro}
-                >
-                  Net Weight
-                </span>
-                <span
-                  className="block leading-tight font-black text-neutral-900"
-                  style={text.metricValue}
-                >
-                  {formatWeight(label.weight)} g
-                </span>
-              </Slot>
-              <Slot on={options.showRate} className="flex items-baseline justify-between px-1 py-0.5">
-                <span className="font-semibold text-neutral-600" style={text.sub}>
-                  RATE:
-                </span>
-                <span className="font-bold text-neutral-900" style={text.sub}>
-                  {formatCurrency(label.rate)}/g
-                </span>
-              </Slot>
-            </div>
-            {totalBox(true)}
-          </div>
+          {barcodeEnabled ? (
+            <div className="mt-0.5 shrink-0 border-t border-black pt-0.5">{barcodeBand}</div>
+          ) : null}
         </div>
       ) : (
         <div className="flex h-full min-h-0 flex-col justify-between">
           {/* Company header */}
-          <div className="border-b border-black pb-1 text-center">{headerLines}</div>
-          {/* Customer + serial */}
-          <div className="flex items-baseline justify-between border-b border-black/80 py-0.5">
-            {customerBlock}
-            {serialBlock}
-          </div>
+          <div className="border-b border-black pb-1 text-center">{headerLines(barcodeEnabled)}</div>
+          {/* Customer + serial, or customer + barcode band */}
+          {barcodeEnabled ? (
+            <>
+              <div className="py-0.5">{customerBlock}</div>
+              <div className="border-y border-black/80 py-0.5">{barcodeBand}</div>
+            </>
+          ) : (
+            <div className="flex items-baseline justify-between border-b border-black/80 py-0.5">
+              {customerBlock}
+              {serialBlock}
+            </div>
+          )}
           {/* Metrics */}
           <div className="my-auto divide-y divide-neutral-300 border-b border-black/60">
             {metricRow(options.showDate, 'DATE:', formatDate(label.date))}

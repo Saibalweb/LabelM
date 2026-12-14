@@ -210,6 +210,16 @@ export const labelService = {
     return data ? toLabel(data as unknown as LabelRow) : null
   },
 
+  async getBySlNo(slNo: string): Promise<Label | null> {
+    const { data, error } = await supabase
+      .from('labels')
+      .select(LABEL_COLUMNS)
+      .eq('sl_no', slNo.trim())
+      .maybeSingle()
+    if (error) throw new Error(error.message)
+    return data ? toLabel(data as unknown as LabelRow) : null
+  },
+
   async create(input: LabelInput): Promise<Label> {
     const { data: settings } = await supabase
       .from('app_settings')

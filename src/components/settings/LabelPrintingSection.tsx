@@ -32,6 +32,7 @@ const LABEL_TOGGLES: { key: keyof LabelOptions; label: string }[] = [
   { key: 'showCompanyName', label: 'Company name' },
   { key: 'showCustomerName', label: 'Customer name' },
   { key: 'showSlNo', label: 'SL No' },
+  { key: 'showBarcode', label: 'Barcode' },
   { key: 'showDate', label: 'Date' },
   { key: 'showWeight', label: 'Weight' },
   { key: 'showRate', label: 'Rate' },
@@ -181,9 +182,14 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
 
   const setLabelOption = (key: keyof LabelOptions, value: boolean) => {
     if (isMandatoryLabelOption(key)) return
-    setForm((prev) =>
-      prev ? { ...prev, labelOptions: { ...prev.labelOptions, [key]: value } } : prev
-    )
+    setForm((prev) => {
+      if (!prev) return prev
+      const labelOptions = { ...prev.labelOptions, [key]: value }
+      // The barcode is the machine-readable form of the serial number.
+      if (key === 'showSlNo' && !value) labelOptions.showBarcode = false
+      if (key === 'showBarcode' && value) labelOptions.showSlNo = true
+      return { ...prev, labelOptions }
+    })
   }
 
   const setInvoiceOption = (key: keyof InvoiceOptions, value: boolean) =>
@@ -205,6 +211,7 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
     for (const key of MANDATORY_LABEL_OPTIONS) {
       payload.labelOptions[key] = true
     }
+    if (!payload.labelOptions.showSlNo) payload.labelOptions.showBarcode = false
     try {
       await updateSettings.mutateAsync(payload)
       toast.success('Label & invoice settings saved')

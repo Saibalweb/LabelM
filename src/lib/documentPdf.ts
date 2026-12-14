@@ -1,4 +1,5 @@
 import logoDataUrl from '@/assets/brand/logo.png?inline'
+import { barcodePngDataUrl } from '@/lib/barcode'
 import { formatAmount, formatCurrency, formatDate, formatWeight, todayISO } from '@/lib/format'
 import { DEFAULT_INVOICE_OPTIONS, DEFAULT_LABEL_OPTIONS } from '@/lib/documentOptions'
 import { resolveCompanyHeader, resolveInvoiceCustomer } from '@/lib/invoiceDocument'
@@ -107,6 +108,9 @@ function drawLabel(
   const customerName = (label.customerName || 'Walk-in Customer').toUpperCase()
   const phone = company?.phones.find((entry) => entry.showOnLabel) ?? company?.phones[0]
   const address = company?.address ?? null
+  const barcode =
+    options.showSlNo && options.showBarcode ? barcodePngDataUrl(label.slNo) : null
+  const barcodeEnabled = barcode != null
 
   const write = (
     text: string,
@@ -119,12 +123,24 @@ function drawLabel(
     doc.text(toPdfText(text), x, y, align ? { align } : undefined)
   }
 
-  // Fixed zone heights (mm) — reserved even when a field is hidden.
-  const headerH = 9.6 * s
-  const customerH = 6 * s
-  const metricsH = 3 * 3.6 * s
-  const totalH = 6.5 * s
-  const gap = Math.max(1 * s, (ih - (headerH + customerH + metricsH + totalH)) / 4)
+  // Fixed zone heights (mm). The barcode variant compacts hidden header slots
+  // so a 50x50mm label still fits on one page.
+  const headerH = barcodeEnabled
+    ? (4.6 +
+        (options.showPhone && phone ? 2.7 : 0) +
+        (options.showAddress && address ? 2.7 : 0)) *
+      s
+    : 9.6 * s
+  const customerH = (barcodeEnabled ? 5.6 : 6) * s
+  const barcodeH = barcodeEnabled ? 7.4 * s : 0
+  const metricRowH = (barcodeEnabled ? 2.9 : 3.6) * s
+  const metricsH = 3 * metricRowH
+  const totalH = (barcodeEnabled ? 5.8 : 6.5) * s
+  const zoneCount = barcodeEnabled ? 5 : 4
+  const gap = Math.max(
+    0.6 * s,
+    (ih - (headerH + customerH + barcodeH + metricsH + totalH)) / zoneCount
+  )
 
   let y = m
 
@@ -136,27 +152,31 @@ function drawLabel(
   cy += 4.2 * s
   if (options.showPhone && phone) {
     write(`TEL: ${phone.value}`, width / 2, cy + 6 * s * MM_PER_PT, { size: 6 * s, bold: true, align: 'center' })
+    cy += 2.7 * s
+  } else if (!barcodeEnabled) {
+    cy += 2.7 * s
   }
-  cy += 2.7 * s
   if (options.showAddress && address) {
     write(address.replace(/\n/g, ', ').toUpperCase(), width / 2, cy + 5 * s * MM_PER_PT, {
       size: 5 * s,
       align: 'center',
     })
+    cy += 2.7 * s
+  } else if (!barcodeEnabled) {
+    cy += 2.7 * s
   }
-  cy += 2.7 * s
   doc.setDrawColor(0)
   doc.setLineWidth(0.3 * s)
   doc.line(x0, y + headerH, right, y + headerH)
   y += headerH + gap
 
-  // Customer + serial zone
+  // Customer + serial zone. With a barcode, the serial moves into its own band.
   const custBase = y + 2.2 * s
   if (options.showCustomerName) {
     write('BILLED TO / CUSTOMER', x0, custBase, { size: 5 * s, bold: true })
     write(customerName, x0, custBase + 3.4 * s, { size: 8.5 * s, bold: true })
   }
-  if (options.showSlNo) {
+  if (options.showSlNo && !barcodeEnabled) {
     write('SERIAL NO.', right, custBase, { size: 5 * s, bold: true, align: 'right' })
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(7 * s)
@@ -171,6 +191,28 @@ function drawLabel(
   doc.line(x0, y + customerH, right, y + customerH)
   y += customerH + gap
 
+  // Barcode band: aspect-preserved PNG + human-readable serial underneath.
+  if (barcodeEnabled && barcode) {
+    const aspect = barcode.widthPx / barcode.heightPx
+    const maxH = 4.8 * s
+    const imgW = Math.min(iw, maxH * aspect)
+    const imgH = imgW / aspect
+    doc.addImage(
+      barcode.dataUrl,
+      'PNG',
+      width / 2 - imgW / 2,
+      y + 0.2 * s,
+      imgW,
+      imgH
+    )
+    write(label.slNo, width / 2, y + barcodeH - 0.4 * s, {
+      size: 7 * s,
+      bold: true,
+      align: 'center',
+    })
+    y += barcodeH + gap
+  }
+
   // Metric rows: label left, value right, hairline dividers
   const rows: [boolean, string, string][] = [
     [options.showDate, 'DATE:', formatDate(label.date)],
@@ -179,13 +221,17 @@ function drawLabel(
   ]
   doc.setLineWidth(0.1 * s)
   rows.forEach(([on, rowLabel, value], rowIndex) => {
-    const rowY = y + rowIndex * 3.6 * s
+    const rowY = y + rowIndex * metricRowH
     if (on) {
-      write(rowLabel, x0, rowY + 2.6 * s, { size: 7 * s })
-      write(value, right, rowY + 2.6 * s, { size: 7.5 * s, bold: true, align: 'right' })
+      write(rowLabel, x0, rowY + 2.4 * s, { size: (barcodeEnabled ? 6.6 : 7) * s })
+      write(value, right, rowY + 2.4 * s, {
+        size: (barcodeEnabled ? 7 : 7.5) * s,
+        bold: true,
+        align: 'right',
+      })
     }
     if (rowIndex < rows.length - 1) {
-      doc.line(x0, rowY + 3.6 * s, right, rowY + 3.6 * s)
+      doc.line(x0, rowY + metricRowH, right, rowY + metricRowH)
     }
   })
   y += metricsH + gap
@@ -194,7 +240,7 @@ function drawLabel(
   doc.setLineWidth(0.5 * s)
   doc.rect(x0, y, iw, totalH)
   if (options.showAmount) {
-    const base = y + totalH / 2 + 3 * s * MM_PER_PT
+    const base = y + totalH / 2 + (barcodeEnabled ? 2.8 : 3) * s * MM_PER_PT
     write('GRAND TOTAL:', x0 + 1.5 * s, base, { size: 7 * s, bold: true })
     write(formatCurrency(label.amount), right - 1.5 * s, base, {
       size: 11 * s,

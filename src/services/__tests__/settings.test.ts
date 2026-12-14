@@ -146,6 +146,7 @@ describe('settingsService.updateAppSettings', () => {
         showCompanyName: true,
         showCustomerName: true,
         showSlNo: true,
+        showBarcode: true,
         showDate: true,
         showWeight: true,
         showAmount: true,

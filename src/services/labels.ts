@@ -221,17 +221,9 @@ export const labelService = {
   },
 
   async create(input: LabelInput): Promise<Label> {
-    const { data: settings } = await supabase
-      .from('app_settings')
-      .select('label_prefix')
-      .eq('id', 1)
-      .maybeSingle()
-    const prefix = (settings as { label_prefix?: string } | null)?.label_prefix || 'LBL'
-
-    const { data: slNo, error: slErr } = await supabase.rpc('next_document_number', {
-      p_kind: 'label',
-      p_prefix: prefix,
-      p_digits: 4,
+    const { data: slNo, error: slErr } = await supabase.rpc('next_label_number', {
+      p_label_date: input.date,
+      p_min_digits: 6,
     })
     if (slErr) throw new Error(slErr.message)
 

@@ -226,7 +226,6 @@ export interface AppSettings {
   labelPreset: string
   labelWidthMm: number
   labelHeightMm: number
-  labelPrefix: string
   invoicePrefix: string
   autoMarkPrinted: boolean
   labelOptions: LabelOptions
@@ -237,7 +236,6 @@ export interface AppSettingsInput {
   labelPreset: string
   labelWidthMm: number
   labelHeightMm: number
-  labelPrefix: string
   invoicePrefix: string
   autoMarkPrinted: boolean
   labelOptions: LabelOptions

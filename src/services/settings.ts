@@ -29,7 +29,6 @@ interface AppSettingsRow {
   label_preset: string
   label_width_mm: number | string
   label_height_mm: number | string
-  label_prefix: string
   invoice_prefix: string
   auto_mark_printed: boolean
   label_options: unknown
@@ -39,7 +38,7 @@ interface AppSettingsRow {
 const PROFILE_COLUMNS =
   'company_name, tagline, address, contact_person, phones, email, website, gst_number, logo_url'
 const SETTINGS_COLUMNS =
-  'label_preset, label_width_mm, label_height_mm, label_prefix, invoice_prefix, auto_mark_printed, label_options, invoice_options'
+  'label_preset, label_width_mm, label_height_mm, invoice_prefix, auto_mark_printed, label_options, invoice_options'
 
 function normalizePhones(raw: unknown): CompanyPhone[] {
   if (!Array.isArray(raw)) return []
@@ -73,7 +72,6 @@ function toAppSettings(row: AppSettingsRow | null): AppSettings {
     labelPreset: row?.label_preset ?? DEFAULT_LABEL_PRESET_ID,
     labelWidthMm: Number(row?.label_width_mm ?? DEFAULT_LABEL_WIDTH_MM),
     labelHeightMm: Number(row?.label_height_mm ?? DEFAULT_LABEL_HEIGHT_MM),
-    labelPrefix: row?.label_prefix ?? 'LBL',
     invoicePrefix: row?.invoice_prefix ?? 'INV',
     autoMarkPrinted: row?.auto_mark_printed ?? false,
     labelOptions: resolveLabelOptions(row?.label_options),
@@ -125,7 +123,6 @@ export const settingsService = {
       label_preset: input.labelPreset,
       label_width_mm: input.labelWidthMm,
       label_height_mm: input.labelHeightMm,
-      label_prefix: input.labelPrefix,
       invoice_prefix: input.invoicePrefix,
       auto_mark_printed: input.autoMarkPrinted,
       label_options: input.labelOptions,

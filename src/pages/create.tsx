@@ -391,7 +391,7 @@ export function Create() {
                 <div className="space-y-4 font-body-md text-body-md">
                   <div className="flex items-center justify-between">
                     <span className="text-on-surface-variant">SL No</span>
-                    <span className="font-label-md text-label-md text-on-surface">Auto (LBL-####)</span>
+                    <span className="font-label-md text-label-md text-on-surface">Auto (YY + 6 digits)</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-on-surface-variant">Customer</span>

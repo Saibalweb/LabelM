@@ -61,7 +61,7 @@ test('invoice wizard, payment lifecycle and status recalculation', async ({ page
   await page.goto('/')
   await page.getByPlaceholder('Search customer or SL No..').fill(custName)
   await expect(page.getByText(/Showing 1-2 of 2/)).toBeVisible({ timeout: 10_000 })
-  await page.locator('[role="button"]').filter({ hasText: /#LBL-/ }).first().click()
+  await page.locator('[role="button"]').filter({ hasText: /#\d{8}/ }).first().click()
   await page.waitForURL(/\/preview\/\d+/)
   await expect(page.getByRole('button', { name: 'Invoiced — Locked' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit Label' })).toHaveCount(0)

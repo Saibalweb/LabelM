@@ -32,7 +32,6 @@ const settingsRow = {
   label_preset: '100x150',
   label_width_mm: '100',
   label_height_mm: '150',
-  label_prefix: 'ML',
   invoice_prefix: 'INV',
   auto_mark_printed: true,
   label_options: { showRate: true, showPhone: true },
@@ -105,7 +104,7 @@ describe('settingsService.getAppSettings', () => {
     expect(settings.labelPreset).toBe('100x150')
     expect(settings.labelWidthMm).toBe(100)
     expect(settings.labelHeightMm).toBe(150)
-    expect(settings.labelPrefix).toBe('ML')
+    expect(settings.invoicePrefix).toBe('INV')
     expect(settings.autoMarkPrinted).toBe(true)
     // overridden keys apply, untouched keys keep defaults
     expect(settings.labelOptions.showRate).toBe(true)
@@ -139,7 +138,6 @@ describe('settingsService.updateAppSettings', () => {
       labelPreset: 'custom',
       labelWidthMm: 80,
       labelHeightMm: 120,
-      labelPrefix: 'ML',
       invoicePrefix: 'INV',
       autoMarkPrinted: false,
       labelOptions: {
@@ -175,7 +173,9 @@ describe('settingsService.updateAppSettings', () => {
       label_preset: 'custom',
       label_width_mm: 80,
       label_height_mm: 120,
+      invoice_prefix: 'INV',
     })
+    expect(upsertArgs).not.toHaveProperty('label_prefix')
     expect(settings.labelPreset).toBe('100x150')
   })
 })

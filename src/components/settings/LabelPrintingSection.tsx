@@ -134,7 +134,6 @@ function toInput(settings: AppSettings): AppSettingsInput {
     labelPreset: settings.labelPreset,
     labelWidthMm: settings.labelWidthMm,
     labelHeightMm: settings.labelHeightMm,
-    labelPrefix: settings.labelPrefix,
     invoicePrefix: settings.invoicePrefix,
     autoMarkPrinted: settings.autoMarkPrinted,
     labelOptions: settings.labelOptions,
@@ -239,7 +238,7 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
         <SectionHeader
           icon={<Tag className="size-5" />}
           title="Label & Printing"
-          description="Size, numbering prefixes and printed fields."
+          description="Size, numbering and printed fields."
           action={
             canEdit ? (
               <Button
@@ -259,7 +258,7 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
         <div className="space-y-5 rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <SummaryTile label="Label size" value={presetLabel} />
-            <SummaryTile label="Label prefix" value={data?.labelPrefix ?? 'LBL'} />
+            <SummaryTile label="Label no. format" value="YY + 6 digits" />
             <SummaryTile label="Invoice prefix" value={data?.invoicePrefix ?? 'INV'} />
           </div>
 
@@ -418,18 +417,6 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
                 <div className="h-px w-full bg-outline-variant/60" />
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1">
-                    <span className="font-sans text-[12px] font-medium text-on-surface-variant">
-                      Label prefix
-                    </span>
-                    <input
-                      className={inputClass}
-                      value={form.labelPrefix}
-                      onChange={(e) =>
-                        setForm((prev) => (prev ? { ...prev, labelPrefix: e.target.value } : prev))
-                      }
-                    />
-                  </label>
                   <label className="flex flex-col gap-1">
                     <span className="font-sans text-[12px] font-medium text-on-surface-variant">
                       Invoice prefix

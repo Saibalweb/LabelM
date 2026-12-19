@@ -40,10 +40,18 @@ describe('resolveLabelOptions', () => {
     expect(resolveLabelOptions({ showBarcode: false }).showBarcode).toBe(false)
   })
 
-  it('disables the barcode when the serial number is hidden', () => {
-    const resolved = resolveLabelOptions({ showSlNo: false, showBarcode: true })
-    expect(resolved.showSlNo).toBe(false)
-    expect(resolved.showBarcode).toBe(false)
+  it('keeps barcode visibility independent from the serial number', () => {
+    const barcodeOnly = resolveLabelOptions({ showSlNo: false, showBarcode: true })
+    expect(barcodeOnly.showSlNo).toBe(false)
+    expect(barcodeOnly.showBarcode).toBe(true)
+
+    const serialOnly = resolveLabelOptions({ showSlNo: true, showBarcode: false })
+    expect(serialOnly.showSlNo).toBe(true)
+    expect(serialOnly.showBarcode).toBe(false)
+
+    const neither = resolveLabelOptions({ showSlNo: false, showBarcode: false })
+    expect(neither.showSlNo).toBe(false)
+    expect(neither.showBarcode).toBe(false)
   })
 
   it('ignores unknown keys and non-boolean values', () => {

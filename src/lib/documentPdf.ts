@@ -108,8 +108,7 @@ function drawLabel(
   const customerName = (label.customerName || 'Walk-in Customer').toUpperCase()
   const phone = company?.phones.find((entry) => entry.showOnLabel) ?? company?.phones[0]
   const address = company?.address ?? null
-  const barcode =
-    options.showSlNo && options.showBarcode ? barcodePngDataUrl(label.slNo) : null
+  const barcode = options.showBarcode ? barcodePngDataUrl(label.slNo) : null
   const barcodeEnabled = barcode != null
 
   const write = (
@@ -132,7 +131,7 @@ function drawLabel(
       s
     : 9.6 * s
   const customerH = (barcodeEnabled ? 5.6 : 6) * s
-  const barcodeH = barcodeEnabled ? 7.4 * s : 0
+  const barcodeH = barcodeEnabled ? (options.showSlNo ? 7.4 : 5.6) * s : 0
   const metricRowH = (barcodeEnabled ? 2.9 : 3.6) * s
   const metricsH = 3 * metricRowH
   const totalH = (barcodeEnabled ? 5.8 : 6.5) * s
@@ -191,7 +190,7 @@ function drawLabel(
   doc.line(x0, y + customerH, right, y + customerH)
   y += customerH + gap
 
-  // Barcode band: aspect-preserved PNG + human-readable serial underneath.
+  // Barcode band: aspect-preserved PNG + optional human-readable serial underneath.
   if (barcodeEnabled && barcode) {
     const aspect = barcode.widthPx / barcode.heightPx
     const maxH = 4.8 * s
@@ -201,15 +200,17 @@ function drawLabel(
       barcode.dataUrl,
       'PNG',
       width / 2 - imgW / 2,
-      y + 0.2 * s,
+      y + (options.showSlNo ? 0.2 * s : 0.4 * s),
       imgW,
       imgH
     )
-    write(label.slNo, width / 2, y + barcodeH - 0.4 * s, {
-      size: 7 * s,
-      bold: true,
-      align: 'center',
-    })
+    if (options.showSlNo) {
+      write(label.slNo, width / 2, y + barcodeH - 0.4 * s, {
+        size: 7 * s,
+        bold: true,
+        align: 'center',
+      })
+    }
     y += barcodeH + gap
   }
 

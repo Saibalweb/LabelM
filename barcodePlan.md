@@ -34,7 +34,7 @@ Related existing code:
 | Current year start | Start the current year's bucket at `0001`; existing old-format numbers are untouched |
 | Numbering scope | Labels **and** invoices |
 | Label placement | Replace the old "SL No." text block with a full-width Code 128 band + human-readable serial |
-| Barcode default | `showBarcode = true`, requires `showSlNo` |
+| Barcode default | `showBarcode = true`, independent of `showSlNo` |
 | Scanner type | USB/keyboard-wedge scanner with an **Enter** suffix (assumption) |
 
 ---
@@ -308,10 +308,10 @@ Repeat the overflow check for `invoice:2026` and verify the legacy function with
 - Add `showBarcode: boolean` to `LabelOptions` (`src/lib/types.ts`).
 - `DEFAULT_LABEL_OPTIONS` sets it to `true`.
 - `resolveLabelOptions` inherits it from defaults for existing JSONB rows — no migration needed for the toggle.
-- Barcode requires `showSlNo`:
-  - Turning `showSlNo` off auto-disables `showBarcode`.
-  - Turning `showBarcode` on forces `showSlNo` on (or the toggle is disabled while SL No is off).
-  - Render gate is `showSlNo && showBarcode && valid value`.
+- Barcode and SL No are independent toggles:
+  - Any combination of the two can be enabled, including barcode-only.
+  - Render gate for the barcode is `showBarcode && valid value`.
+  - The human-readable serial under the barcode and the standalone serial box are gated by `showSlNo`.
 - Add `{ key: 'showBarcode', label: 'Barcode' }` to `LABEL_TOGGLES` in `LabelPrintingSection`.
 - `ScaledLabelPreview` uses `LabelPrintCard`, so the settings preview shows the barcode automatically.
 - Existing labels start printing barcodes once deployed because `showBarcode` defaults to true. Confirm with the client before rollout.
@@ -379,7 +379,7 @@ Repeat the overflow check for `invoice:2026` and verify the legacy function with
   - `barcode.test.ts`: validation, SVG markup contains bars, invalid values return null, PNG helper returns dimensions (mock jsbarcode/canvas as needed).
   - `LabelBarcode.test.tsx`: renders `role="img"`, fallback behavior.
   - `documentOptions.test.ts`: `showBarcode` default/merge.
-  - `LabelPrintCard.test.tsx`: barcode on/off, `showSlNo` gating, landscape variant, invalid serial fallback, human-readable serial.
+  - `LabelPrintCard.test.tsx`: barcode on/off, independent `showSlNo` combinations, landscape variant, invalid serial fallback, human-readable serial.
   - `documentPdf.test.ts`: `addImage` when enabled, none when disabled; serial text still present.
   - `labels.test.ts`: `getBySlNo` exact lookup mapping.
   - `useBarcodeScanner.test.tsx`: rapid buffer + Enter, ignores inputs, ignores slow typing, duplicate guard.

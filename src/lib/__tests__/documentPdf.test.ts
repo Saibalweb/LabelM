@@ -158,13 +158,28 @@ describe('exportLabelsPdf', () => {
     expect(rendered).toContain('LBL-0001')
   })
 
+  it('draws the barcode without serial text when SL No is hidden', async () => {
+    await exportLabelsPdf([label], {
+      options: { ...DEFAULT_LABEL_OPTIONS, showSlNo: false, showBarcode: true },
+    })
+
+    expect(barcode.barcodePngDataUrl).toHaveBeenCalledWith('LBL-0001')
+    expect(pdf.addImage).toHaveBeenCalled()
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).not.toContain('SERIAL NO.')
+    expect(rendered).not.toContain('LBL-0001')
+  })
+
   it('skips the barcode when the option is off', async () => {
     await exportLabelsPdf([label], {
-      options: { ...DEFAULT_LABEL_OPTIONS, showBarcode: false },
+      options: { ...DEFAULT_LABEL_OPTIONS, showSlNo: true, showBarcode: false },
     })
 
     expect(barcode.barcodePngDataUrl).not.toHaveBeenCalled()
     expect(pdf.addImage).not.toHaveBeenCalled()
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('SERIAL NO.')
+    expect(rendered).toContain('LBL-0001')
   })
 
   it('falls back to serial text when barcode generation fails', async () => {
@@ -175,6 +190,18 @@ describe('exportLabelsPdf', () => {
     const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
     expect(rendered).toContain('SERIAL NO.')
     expect(rendered).toContain('LBL-0001')
+  })
+
+  it('does not fall back to serial text when SL No is hidden', async () => {
+    barcode.barcodePngDataUrl.mockReturnValueOnce(null)
+    await exportLabelsPdf([label], {
+      options: { ...DEFAULT_LABEL_OPTIONS, showSlNo: false, showBarcode: true },
+    })
+
+    expect(pdf.addImage).not.toHaveBeenCalled()
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).not.toContain('SERIAL NO.')
+    expect(rendered).not.toContain('LBL-0001')
   })
 
   it('omits disabled fields from the rendered text', async () => {
@@ -197,7 +224,8 @@ describe('exportLabelsPdf', () => {
     const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
     expect(rendered).toContain('Acme Trading'.toUpperCase())
     expect(rendered.some((line) => line.includes('Maira 3D Cam'))).toBe(false)
-    expect(rendered.some((line) => line.includes('SL No'))).toBe(false)
+    expect(rendered).not.toContain('SERIAL NO.')
+    expect(rendered).not.toContain('LBL-0001')
   })
 })
 

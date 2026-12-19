@@ -58,8 +58,6 @@ export function resolveLabelOptions(raw: unknown): LabelOptions {
   for (const key of MANDATORY_LABEL_OPTIONS) {
     resolved[key] = true
   }
-  // The barcode is just the machine-readable form of the serial number.
-  if (!resolved.showSlNo) resolved.showBarcode = false
   return resolved
 }
 

@@ -53,7 +53,13 @@ describe('LabelPrintCard', () => {
       <LabelPrintCard
         label={label}
         company={company}
-        options={{ ...DEFAULT_LABEL_OPTIONS, showCompanyName: false, showSlNo: false, showAmount: false }}
+        options={{
+          ...DEFAULT_LABEL_OPTIONS,
+          showCompanyName: false,
+          showSlNo: false,
+          showBarcode: false,
+          showAmount: false,
+        }}
         widthMm={50}
         heightMm={50}
       />
@@ -106,6 +112,52 @@ describe('LabelPrintCard', () => {
     expect(screen.getByText('LBL-0127')).toBeVisible()
   })
 
+  it('renders the barcode without any serial text when SL No is hidden', () => {
+    render(
+      <LabelPrintCard
+        label={label}
+        company={company}
+        options={{ ...DEFAULT_LABEL_OPTIONS, showSlNo: false, showBarcode: true }}
+        widthMm={50}
+        heightMm={50}
+      />
+    )
+    expect(screen.getByRole('img', { name: 'Barcode LBL-0127' })).toBeVisible()
+    expect(screen.queryByText('Serial No.')).not.toBeInTheDocument()
+    expect(screen.queryByText('LBL-0127')).not.toBeInTheDocument()
+  })
+
+  it('renders the serial box without a barcode when only SL No is on', () => {
+    render(
+      <LabelPrintCard
+        label={label}
+        company={company}
+        options={{ ...DEFAULT_LABEL_OPTIONS, showSlNo: true, showBarcode: false }}
+        widthMm={50}
+        heightMm={50}
+      />
+    )
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('Serial No.')).toBeVisible()
+    expect(screen.getByText('LBL-0127')).toBeVisible()
+  })
+
+  it('hides both the serial box and barcode when both options are off', () => {
+    render(
+      <LabelPrintCard
+        label={label}
+        company={company}
+        options={{ ...DEFAULT_LABEL_OPTIONS, showSlNo: false, showBarcode: false }}
+        widthMm={50}
+        heightMm={50}
+      />
+    )
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('Serial No.')).not.toBeVisible()
+    expect(screen.getByText('LBL-0127')).not.toBeVisible()
+    expect(screen.getByText(/Bapi Da Enterprise/i)).toBeVisible()
+  })
+
   it('falls back to the serial text when the value cannot be encoded', () => {
     const longSlNo = `LBL-${'9'.repeat(45)}`
     render(<LabelPrintCard label={{ ...label, slNo: longSlNo }} widthMm={50} heightMm={50} />)
@@ -120,6 +172,22 @@ describe('LabelPrintCard', () => {
     )
     expect(container.querySelector('.divide-x-2')).not.toBeNull()
     expect(screen.getByRole('img', { name: 'Barcode LBL-0127' })).toBeVisible()
+  })
+
+  it('renders a landscape barcode-only label without serial text', () => {
+    const { container } = render(
+      <LabelPrintCard
+        label={label}
+        company={company}
+        options={{ ...DEFAULT_LABEL_OPTIONS, showSlNo: false, showBarcode: true }}
+        widthMm={100}
+        heightMm={50}
+      />
+    )
+    expect(container.querySelector('.divide-x-2')).not.toBeNull()
+    expect(screen.getByRole('img', { name: 'Barcode LBL-0127' })).toBeVisible()
+    expect(screen.queryByText('Serial No.')).not.toBeInTheDocument()
+    expect(screen.queryByText('LBL-0127')).not.toBeInTheDocument()
   })
 
   it('falls back to a walk-in customer and default company name', () => {

@@ -63,8 +63,7 @@ export function LabelPrintCard({
   // Typography scale: a 50mm-short-edge label is 1x, everything scales with it.
   const s = Math.min(2.2, Math.max(0.8, Math.min(widthMm, heightMm) / 50))
   const mm = (value: number) => `${(value * s).toFixed(2)}mm`
-  const barcodeEnabled =
-    options.showSlNo && options.showBarcode && isValidBarcodeValue(label.slNo)
+  const barcodeEnabled = options.showBarcode && isValidBarcodeValue(label.slNo)
 
   const text = {
     company: { fontSize: mm(3.6) },
@@ -155,12 +154,14 @@ export function LabelPrintCard({
   const barcodeBand = (
     <div className="w-full">
       <LabelBarcode value={label.slNo} style={{ height: mm(5) }} />
-      <p
-        className="mt-px text-center leading-none font-black tracking-wider text-black"
-        style={text.serial}
-      >
-        {label.slNo}
-      </p>
+      {options.showSlNo ? (
+        <p
+          className="mt-px text-center leading-none font-black tracking-wider text-black"
+          style={text.serial}
+        >
+          {label.slNo}
+        </p>
+      ) : null}
     </div>
   )
 

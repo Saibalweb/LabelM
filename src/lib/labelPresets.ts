@@ -16,12 +16,20 @@ const NEAR_LIMIT_MM = 6
  */
 export const LABEL_SAFE_MARGIN_MM = 5
 
+/**
+ * Tiny labels (e.g. 2" × 1") cannot spare a 5mm border on a 25.4mm tall
+ * label, so they use a slimmer safe margin and a dedicated compact layout.
+ */
+export const COMPACT_MAX_SHORT_MM = 26
+export const COMPACT_SAFE_MARGIN_MM = 2
+
 export const DEFAULT_LABEL_PRESET_ID = '50x50'
 export const DEFAULT_LABEL_WIDTH_MM = 50
 export const DEFAULT_LABEL_HEIGHT_MM = 50
 
-/** Indian standard thermal label sizes (square, portrait tag and box label). */
+/** Thermal label sizes (compact 2" × 1" plus square, portrait and box labels). */
 export const LABEL_PRESETS: LabelPreset[] = [
+  { id: '50.8x25.4', label: '2" × 1" (50.8 × 25.4 mm)', widthMm: 50.8, heightMm: 25.4 },
   { id: '50x50', label: '2" × 2" (50 × 50 mm)', widthMm: 50, heightMm: 50 },
   { id: '75x75', label: '3" × 3" (75 × 75 mm)', widthMm: 75, heightMm: 75 },
   { id: '100x100', label: '4" × 4" (100 × 100 mm)', widthMm: 100, heightMm: 100 },
@@ -38,11 +46,23 @@ export function findPreset(id: string): LabelPreset | undefined {
 }
 
 /** Layout family chosen from the aspect ratio: wide labels split into two
- * columns, tall tags stack a centred layout, everything else is square. */
-export type LabelLayout = 'square' | 'portrait' | 'landscape'
+ * columns, tall tags stack a centred layout, everything else is square.
+ * Tiny labels (short edge <= 26mm) use a dedicated compact layout. */
+export type LabelLayout = 'square' | 'portrait' | 'landscape' | 'micro'
+
+export function isCompactLabel(widthMm: number, heightMm: number): boolean {
+  if (widthMm <= 0 || heightMm <= 0) return false
+  return Math.min(widthMm, heightMm) <= COMPACT_MAX_SHORT_MM
+}
+
+/** Safe margin for the label size: slimmer on compact labels so content fits. */
+export function labelSafeMarginMm(widthMm: number, heightMm: number): number {
+  return isCompactLabel(widthMm, heightMm) ? COMPACT_SAFE_MARGIN_MM : LABEL_SAFE_MARGIN_MM
+}
 
 export function labelLayout(widthMm: number, heightMm: number): LabelLayout {
   if (widthMm <= 0 || heightMm <= 0) return 'square'
+  if (isCompactLabel(widthMm, heightMm)) return 'micro'
   const ratio = widthMm / heightMm
   if (ratio >= 1.3) return 'landscape'
   if (ratio <= 0.77) return 'portrait'

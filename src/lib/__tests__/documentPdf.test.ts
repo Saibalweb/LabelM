@@ -134,6 +134,59 @@ describe('exportLabelsPdf', () => {
     })
   })
 
+  it('renders a compact 2x1 label with required fields and barcode', async () => {
+    await exportLabelsPdf([{ ...label, slNo: '26000007' }], {
+      widthMm: 50.8,
+      heightMm: 25.4,
+      company,
+      options: {
+        ...DEFAULT_LABEL_OPTIONS,
+        showRate: true,
+        showPhone: true,
+        showAddress: true,
+      },
+    })
+
+    expect(pdf.jsPDF).toHaveBeenCalledWith({
+      unit: 'mm',
+      format: [50.8, 25.4],
+      orientation: 'landscape',
+    })
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('COMPANY')
+    expect(rendered).toContain('CUSTOMER')
+    expect(rendered.some((line) => line.includes('MAIRA 3D CAM'))).toBe(true)
+    expect(rendered).toContain('ACME TRADING')
+    expect(rendered.some((line) => line.startsWith('DATE:') && line.includes('WT:'))).toBe(true)
+    expect(rendered).toContain('Rs 1,000.00')
+    expect(rendered).toContain('26000007')
+    expect(rendered.some((line) => line.includes('RATE:'))).toBe(false)
+    expect(rendered.some((line) => line.includes('TEL:'))).toBe(false)
+    expect(rendered.some((line) => line.includes('Plot 5'))).toBe(false)
+    expect(barcode.barcodePngDataUrl).toHaveBeenCalledWith('26000007')
+    expect(pdf.addImage).toHaveBeenCalledWith(
+      'data:image/png;base64,barcode',
+      'PNG',
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number)
+    )
+  })
+
+  it('draws the serial fallback on compact labels when the barcode is off', async () => {
+    await exportLabelsPdf([{ ...label, slNo: '26000007' }], {
+      widthMm: 50.8,
+      heightMm: 25.4,
+      options: { ...DEFAULT_LABEL_OPTIONS, showBarcode: false },
+    })
+
+    expect(pdf.addImage).not.toHaveBeenCalled()
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('26000007')
+    expect(rendered.some((line) => line.startsWith('DATE:') && line.includes('WT:'))).toBe(true)
+  })
+
   it('replaces the rupee sign with a PDF-safe ASCII equivalent', async () => {
     await exportLabelsPdf([label])
     const rendered = pdf.text.mock.calls.map((call) => call[0] as string)

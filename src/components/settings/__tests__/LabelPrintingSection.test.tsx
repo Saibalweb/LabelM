@@ -100,4 +100,25 @@ describe('LabelPrintingSection', () => {
       })
     )
   })
+
+  it('saves the 2x1 preset and shows the compact layout note', async () => {
+    hooks.useAppSettingsQuery.mockReturnValue({ data: settings({}) })
+    const { user, dialog } = await openEditor()
+
+    await user.selectOptions(within(dialog).getByRole('combobox'), '50.8x25.4')
+
+    expect(within(dialog).getByLabelText(/Width \(mm\)/i)).toHaveValue(50.8)
+    expect(within(dialog).getByLabelText(/Height \(mm\)/i)).toHaveValue(25.4)
+    expect(within(dialog).getByText(/Compact 2 × 1 layout/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Save settings/i }))
+
+    expect(mutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        labelPreset: '50.8x25.4',
+        labelWidthMm: 50.8,
+        labelHeightMm: 25.4,
+      })
+    )
+  })
 })

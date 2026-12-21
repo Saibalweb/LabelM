@@ -195,4 +195,61 @@ describe('LabelPrintCard', () => {
     expect(screen.getByText(/Walk-in Customer/i)).toBeVisible()
     expect(screen.getByText(/My Company/i)).toBeVisible()
   })
+
+  describe('compact 2x1 layout', () => {
+    const compactLabel: Label = { ...label, slNo: '26000007' }
+
+    it('fits mandatory fields, amount and barcode at 50.8x25.4mm', () => {
+      const { container } = render(
+        <LabelPrintCard label={compactLabel} company={company} widthMm={50.8} heightMm={25.4} />
+      )
+      expect(screen.getByText('Company')).toBeVisible()
+      expect(screen.getByText('Customer')).toBeVisible()
+      expect(screen.getByText(/Maira 3D Cam/i)).toBeVisible()
+      expect(screen.getByText(/Bapi Da Enterprise/i)).toBeVisible()
+      expect(screen.getByText(/2026/)).toBeVisible()
+      expect(screen.getByText(/5\.00/)).toBeVisible()
+      expect(screen.getByText('₹12,500.00')).toBeVisible()
+      expect(screen.getByRole('img', { name: 'Barcode 26000007' })).toBeVisible()
+      expect(screen.getByText('26000007')).toBeVisible()
+      const root = container.querySelector('.label-print-root') as HTMLElement
+      expect(root.style.padding).toBe('2mm')
+    })
+
+    it('omits rate, phone and address even when their toggles are on', () => {
+      render(
+        <LabelPrintCard
+          label={compactLabel}
+          company={company}
+          options={{
+            ...DEFAULT_LABEL_OPTIONS,
+            showRate: true,
+            showPhone: true,
+            showAddress: true,
+          }}
+          widthMm={50.8}
+          heightMm={25.4}
+        />
+      )
+      expect(screen.queryByText(/RATE:/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/TEL:/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Tarak Pramanick/i)).not.toBeInTheDocument()
+      expect(screen.getByRole('img', { name: 'Barcode 26000007' })).toBeVisible()
+    })
+
+    it('shows the serial badge when the barcode is disabled', () => {
+      render(
+        <LabelPrintCard
+          label={compactLabel}
+          company={company}
+          options={{ ...DEFAULT_LABEL_OPTIONS, showBarcode: false }}
+          widthMm={50.8}
+          heightMm={25.4}
+        />
+      )
+      expect(screen.queryByRole('img')).not.toBeInTheDocument()
+      expect(screen.getByText('26000007')).toBeVisible()
+      expect(screen.getByText(/Bapi Da Enterprise/i)).toBeVisible()
+    })
+  })
 })

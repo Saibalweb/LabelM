@@ -20,6 +20,17 @@ describe('runLabelPrint', () => {
     const css = styleText()
     expect(css).toContain('size: 60mm 40mm')
     expect(css).toContain('.label-sheet')
+    expect(css).toContain('padding: 5mm !important')
+  })
+
+  it('uses the slimmer safe margin for compact labels', () => {
+    vi.spyOn(window, 'print').mockImplementation(() => {})
+
+    runLabelPrint('printLabel', { widthMm: 50.8, heightMm: 25.4 })
+
+    const css = styleText()
+    expect(css).toContain('size: 50.8mm 25.4mm')
+    expect(css).toContain('padding: 2mm !important')
   })
 })
 

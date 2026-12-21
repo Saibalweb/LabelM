@@ -6,8 +6,8 @@ import { DEFAULT_LABEL_OPTIONS } from '@/lib/documentOptions'
 import {
   DEFAULT_LABEL_HEIGHT_MM,
   DEFAULT_LABEL_WIDTH_MM,
-  LABEL_SAFE_MARGIN_MM,
   labelLayout,
+  labelSafeMarginMm,
 } from '@/lib/labelPresets'
 import type { CompanyProfile, Label, LabelOptions } from '@/lib/types'
 
@@ -60,6 +60,7 @@ export function LabelPrintCard({
   const address = company?.address ?? null
 
   const layout = labelLayout(widthMm, heightMm)
+  const margin = labelSafeMarginMm(widthMm, heightMm)
   // Typography scale: a 50mm-short-edge label is 1x, everything scales with it.
   const s = Math.min(2.2, Math.max(0.8, Math.min(widthMm, heightMm) / 50))
   const mm = (value: number) => `${(value * s).toFixed(2)}mm`
@@ -202,13 +203,116 @@ export function LabelPrintCard({
     </Slot>
   )
 
+  if (layout === 'micro') {
+    return (
+      <div
+        className="label-print-root flex flex-col overflow-hidden rounded-[1mm] border border-black/70 bg-white font-mono text-black select-none"
+        style={{
+          width: `${widthMm}mm`,
+          height: `${heightMm}mm`,
+          padding: `${margin}mm`,
+        }}
+      >
+        <div className="flex h-full min-h-0 flex-col">
+          <div className="shrink-0 border-b border-black pb-[0.4mm]">
+            <div className="flex items-baseline justify-between gap-[1.5mm]">
+              <div className="flex min-w-0 flex-1 items-baseline gap-[0.8mm]">
+                <span
+                  className="shrink-0 font-bold tracking-wider text-neutral-500 uppercase"
+                  style={{ fontSize: '1.5mm' }}
+                >
+                  Company
+                </span>
+                <Slot on={options.showCompanyName} className="min-w-0 flex-1">
+                  <h2
+                    className="truncate leading-none font-black tracking-tight text-black uppercase"
+                    style={{ fontSize: '2.8mm' }}
+                  >
+                    {companyName}
+                  </h2>
+                </Slot>
+              </div>
+              {options.showAmount ? (
+                <span
+                  className="shrink-0 leading-none font-black tracking-tight text-black"
+                  style={{ fontSize: '2.7mm' }}
+                >
+                  {formatCurrency(label.amount)}
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-[0.5mm] flex min-w-0 items-baseline gap-[0.8mm]">
+              <span
+                className="shrink-0 font-bold tracking-wider text-neutral-500 uppercase"
+                style={{ fontSize: '1.5mm' }}
+              >
+                Customer
+              </span>
+              <Slot on={options.showCustomerName} className="min-w-0 flex-1">
+                <p
+                  className="truncate leading-none font-bold tracking-tight text-neutral-900 uppercase"
+                  style={{ fontSize: '2.1mm' }}
+                >
+                  {customerName}
+                </p>
+              </Slot>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-baseline justify-between gap-[1mm] border-b border-black/70 py-[0.4mm]">
+            <div className="flex min-w-0 items-baseline gap-[1.2mm] overflow-hidden whitespace-nowrap">
+              <Slot on={options.showDate}>
+                <span className="font-bold text-neutral-500" style={{ fontSize: '1.7mm' }}>
+                  DATE{' '}
+                </span>
+                <span className="font-bold text-neutral-900" style={{ fontSize: '2mm' }}>
+                  {formatDate(label.date)}
+                </span>
+              </Slot>
+              <Slot on={options.showWeight}>
+                <span className="font-bold text-neutral-500" style={{ fontSize: '1.7mm' }}>
+                  WT{' '}
+                </span>
+                <span className="font-bold text-neutral-900" style={{ fontSize: '2mm' }}>
+                  {formatWeight(label.weight)} g
+                </span>
+              </Slot>
+            </div>
+            {!barcodeEnabled && options.showSlNo ? (
+              <span
+                className="shrink-0 rounded-[1px] border border-black px-[0.6mm] py-[0.1mm] leading-none font-extrabold text-black"
+                style={{ fontSize: '2mm' }}
+              >
+                {label.slNo}
+              </span>
+            ) : null}
+          </div>
+
+          {barcodeEnabled ? (
+            <div className="flex min-h-0 flex-1 flex-col justify-center pt-[0.4mm]">
+              <LabelBarcode value={label.slNo} className="min-h-0 w-full flex-1" />
+              {options.showSlNo ? (
+                <p
+                  className="shrink-0 text-center leading-none font-black tracking-[0.08em] text-black"
+                  style={{ fontSize: '2mm' }}
+                >
+                  {label.slNo}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       className="label-print-root flex flex-col overflow-hidden rounded-[1mm] border border-black/70 bg-white font-mono text-black select-none"
       style={{
         width: `${widthMm}mm`,
         height: `${heightMm}mm`,
-        padding: `${LABEL_SAFE_MARGIN_MM}mm`,
+        padding: `${margin}mm`,
       }}
     >
       {layout === 'landscape' ? (

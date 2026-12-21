@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { LabelPrintCard } from '@/components/labels/LabelPrintCard'
 import { DUMMY_COMPANY, DUMMY_LABEL } from '@/components/labels/labelDummyData'
+import { labelSafeMarginMm } from '@/lib/labelPresets'
 import type { CompanyProfile, LabelOptions } from '@/lib/types'
 
 const PX_PER_MM = 96 / 25.4
@@ -86,7 +87,8 @@ export function ScaledLabelPreview({
         </div>
       </LabelPaperFrame>
       <p className="mt-2 text-center font-label-sm text-label-sm text-on-surface-variant">
-        {safeW} × {safeH} mm · gray area is the paper backing (not printed) · 5 mm safe margin
+        {safeW} × {safeH} mm · gray area is the paper backing (not printed) ·{' '}
+        {labelSafeMarginMm(safeW, safeH)} mm safe margin
       </p>
     </div>
   )

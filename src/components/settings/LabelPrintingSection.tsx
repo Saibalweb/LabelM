@@ -17,6 +17,7 @@ import { ScaledLabelPreview } from '@/components/labels/LabelPaperFrame'
 import {
   CUSTOM_PRESET_ID,
   findPreset,
+  isCompactLabel,
   LABEL_PRESETS,
   resolveLabelDimensions,
   validateLabelSize,
@@ -27,6 +28,9 @@ import { cn } from '@/lib/utils'
 
 const inputClass =
   'h-10 w-full rounded-lg border border-outline-variant/70 bg-surface-container-lowest px-3 font-sans text-[13px] text-on-surface outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60'
+
+const COMPACT_LAYOUT_NOTE =
+  'Compact 2 × 1 layout prints company, customer, date, weight, amount and barcode. Rate, phone and address are hidden at this size.'
 
 const LABEL_TOGGLES: { key: keyof LabelOptions; label: string }[] = [
   { key: 'showCompanyName', label: 'Company name' },
@@ -227,6 +231,10 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
   const formDims = form
     ? resolveLabelDimensions(form.labelPreset, form.labelWidthMm, form.labelHeightMm)
     : null
+  const summaryCompact = summaryDims
+    ? isCompactLabel(summaryDims.widthMm, summaryDims.heightMm)
+    : false
+  const formCompact = formDims ? isCompactLabel(formDims.widthMm, formDims.heightMm) : false
 
   return (
     <>
@@ -263,13 +271,20 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
               Label preview
             </p>
             {data && summaryDims ? (
-              <ScaledLabelPreview
-                widthMm={summaryDims.widthMm}
-                heightMm={summaryDims.heightMm}
-                options={data.labelOptions}
-                company={company}
-                maxHeightPx={280}
-              />
+              <>
+                <ScaledLabelPreview
+                  widthMm={summaryDims.widthMm}
+                  heightMm={summaryDims.heightMm}
+                  options={data.labelOptions}
+                  company={company}
+                  maxHeightPx={280}
+                />
+                {summaryCompact ? (
+                  <p className="mt-1.5 text-center font-sans text-[12px] text-on-surface-variant">
+                    {COMPACT_LAYOUT_NOTE}
+                  </p>
+                ) : null}
+              </>
             ) : (
               <p className="font-body-md text-body-md text-on-surface-variant">
                 Loading label settings…
@@ -406,6 +421,11 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
                           : validation?.warning ??
                             `Preview · ${formDims.widthMm} × ${formDims.heightMm} mm`}
                       </p>
+                      {formCompact ? (
+                        <p className="text-center font-sans text-[12px] text-on-surface-variant">
+                          {COMPACT_LAYOUT_NOTE}
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>

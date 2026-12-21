@@ -3,7 +3,7 @@ import type { CompanyProfile, Label } from '@/lib/types'
 /** Dummy record used only for the settings preview — never persisted. */
 export const DUMMY_LABEL: Label = {
   id: 0,
-  slNo: 'LBL2026-0865',
+  slNo: '26000865',
   customerId: 0,
   customerName: 'UMA ENTERPRISE',
   date: '2026-09-28',

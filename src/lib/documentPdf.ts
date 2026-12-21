@@ -6,7 +6,8 @@ import { resolveCompanyHeader, resolveInvoiceCustomer } from '@/lib/invoiceDocum
 import {
   DEFAULT_LABEL_HEIGHT_MM,
   DEFAULT_LABEL_WIDTH_MM,
-  LABEL_SAFE_MARGIN_MM,
+  isCompactLabel,
+  labelSafeMarginMm,
 } from '@/lib/labelPresets'
 import { A4_HEIGHT_MM, A4_WIDTH_MM } from '@/lib/printDocument'
 import type {
@@ -89,6 +90,156 @@ export async function exportLabelsPdf(
   doc.save(filename)
 }
 
+function drawCompactLabel(
+  doc: import('jspdf').jsPDF,
+  label: Label,
+  company: CompanyProfile | null | undefined,
+  options: LabelOptions,
+  width: number,
+  height: number
+): void {
+  const m = labelSafeMarginMm(width, height)
+  const x0 = m
+  const iw = width - 2 * m
+  const right = x0 + iw
+  const bottom = height - m
+
+  const companyName = (company?.companyName || 'My Company').toUpperCase()
+  const customerName = (label.customerName || 'Walk-in Customer').toUpperCase()
+  const barcode = options.showBarcode ? barcodePngDataUrl(label.slNo) : null
+  const barcodeEnabled = barcode != null
+
+  const setFont = (size: number, bold: boolean) => {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal')
+    doc.setFontSize(size)
+  }
+
+  const measure = (text: string, size: number, bold: boolean): number => {
+    setFont(size, bold)
+    return doc.getTextDimensions(toPdfText(text)).w
+  }
+
+  const fitText = (
+    text: string,
+    maxWidth: number,
+    size: number,
+    bold = true,
+    minSize = 4
+  ): { text: string; size: number } => {
+    const source = toPdfText(text)
+    let fontSize = size
+    let fitted = source
+    let textWidth = measure(fitted, fontSize, bold)
+    if (textWidth > maxWidth && maxWidth > 0) {
+      fontSize = Math.max(minSize, (fontSize * maxWidth) / textWidth)
+      textWidth = measure(fitted, fontSize, bold)
+    }
+    if (textWidth > maxWidth && maxWidth > 0) {
+      while (fitted.length > 1 && measure(`${fitted}...`, fontSize, bold) > maxWidth) {
+        fitted = fitted.slice(0, -1)
+      }
+      fitted = `${fitted.trimEnd()}...`
+    }
+    return { text: fitted, size: fontSize }
+  }
+
+  const writeText = (
+    text: string,
+    x: number,
+    y: number,
+    size: number,
+    bold: boolean,
+    align?: 'center' | 'right'
+  ) => {
+    setFont(size, bold)
+    doc.text(toPdfText(text), x, y, align ? { align } : undefined)
+  }
+
+  const headerRowH = 3.4
+  const customerRowH = 3.4
+  const metaRowH = 3.1
+  const y = m
+  const tagSize = 4.2
+
+  // Row 1: company name (larger with tag) + amount (right)
+  const row1Baseline = y + 2.6
+  const amountSize = 7.6
+  const amountText = options.showAmount ? formatCurrency(label.amount) : ''
+  const amountFit = amountText ? fitText(amountText, iw * 0.55, amountSize, true) : null
+  const amountWidth = amountFit ? measure(amountFit.text, amountFit.size, true) : 0
+  const gap = amountFit ? 1.5 : 0
+  if (options.showCompanyName) {
+    const tag = 'COMPANY'
+    const tagWidth = measure(tag, tagSize, true) + 0.8
+    writeText(tag, x0, row1Baseline, tagSize, true)
+    const fitted = fitText(companyName, iw - amountWidth - gap - tagWidth, 8.0, true)
+    writeText(fitted.text, x0 + tagWidth, row1Baseline, fitted.size, true)
+  }
+  if (amountFit) {
+    writeText(amountFit.text, right, row1Baseline, amountFit.size, true, 'right')
+  }
+
+  // Row 2: customer name (smaller with tag so it never reads like the company)
+  const row2Baseline = y + headerRowH + 2.4
+  if (options.showCustomerName) {
+    const tag = 'CUSTOMER'
+    const tagWidth = measure(tag, tagSize, true) + 0.8
+    writeText(tag, x0, row2Baseline, tagSize, true)
+    const fitted = fitText(customerName, iw - tagWidth, 6.0, true)
+    writeText(fitted.text, x0 + tagWidth, row2Baseline, fitted.size, true)
+  }
+
+  doc.setDrawColor(0)
+  doc.setLineWidth(0.25)
+  const headerBottom = y + headerRowH + customerRowH
+  doc.line(x0, headerBottom, right, headerBottom)
+
+  // Row 3: date + weight, with serial fallback when the barcode is unavailable
+  const metaTop = headerBottom
+  const metaBaseline = metaTop + 2.25
+  const showSerialFallback = options.showSlNo && !barcodeEnabled
+  const serialFit = showSerialFallback ? fitText(label.slNo, iw * 0.5, 5.7, true) : null
+  const serialWidth = serialFit ? measure(serialFit.text, serialFit.size, true) : 0
+  const serialPad = 1.2
+  const metaText = [
+    options.showDate ? `DATE: ${formatDate(label.date)}` : null,
+    options.showWeight ? `WT: ${formatWeight(label.weight)} g` : null,
+  ]
+    .filter(Boolean)
+    .join('  ·  ')
+  if (metaText) {
+    const maxWidth = iw - (serialFit ? serialWidth + serialPad * 2 + 1.5 : 0)
+    const fitted = fitText(metaText, maxWidth, 5.7, true)
+    writeText(fitted.text, x0, metaBaseline, fitted.size, true)
+  }
+  if (serialFit) {
+    doc.setLineWidth(0.2)
+    const boxLeft = right - serialWidth - serialPad * 2
+    doc.rect(boxLeft, metaTop + 0.25, serialWidth + serialPad * 2, 2.7)
+    writeText(serialFit.text, right - serialPad, metaBaseline, serialFit.size, true, 'right')
+  }
+  const metaBottom = metaTop + metaRowH
+  doc.setLineWidth(0.2)
+  doc.line(x0, metaBottom, right, metaBottom)
+
+  // Barcode band fills the remaining printable height, serial caption below.
+  if (barcodeEnabled && barcode) {
+    const bandTop = metaBottom + 0.4
+    const serialH = options.showSlNo ? 2.8 : 0
+    const bandHeight = Math.max(1, bottom - bandTop - serialH)
+    const aspect = barcode.widthPx / barcode.heightPx
+    const maxBarH = Math.max(1, bandHeight - 0.4)
+    const imgW = Math.min(iw, maxBarH * aspect)
+    const imgH = imgW / aspect
+    const imgX = width / 2 - imgW / 2
+    const imgY = bandTop + Math.max(0, (bandHeight - imgH) / 2)
+    doc.addImage(barcode.dataUrl, 'PNG', imgX, imgY, imgW, imgH)
+    if (options.showSlNo) {
+      writeText(label.slNo, width / 2, bottom - 0.3, 5.7, true, 'center')
+    }
+  }
+}
+
 function drawLabel(
   doc: import('jspdf').jsPDF,
   label: Label,
@@ -97,8 +248,13 @@ function drawLabel(
   width: number,
   height: number
 ): void {
+  if (isCompactLabel(width, height)) {
+    drawCompactLabel(doc, label, company, options, width, height)
+    return
+  }
+
   const s = Math.min(2.2, Math.max(0.8, Math.min(width, height) / 50))
-  const m = LABEL_SAFE_MARGIN_MM
+  const m = labelSafeMarginMm(width, height)
   const x0 = m
   const iw = width - 2 * m
   const ih = height - 2 * m

@@ -1,7 +1,7 @@
 import {
   DEFAULT_LABEL_HEIGHT_MM,
   DEFAULT_LABEL_WIDTH_MM,
-  LABEL_SAFE_MARGIN_MM,
+  labelSafeMarginMm,
 } from '@/lib/labelPresets'
 
 export { DEFAULT_LABEL_HEIGHT_MM, DEFAULT_LABEL_WIDTH_MM }
@@ -27,6 +27,7 @@ interface PrintOptions {
 }
 
 function buildLabelCss(areaId: string, widthMm: number, heightMm: number): string {
+  const safeMargin = labelSafeMarginMm(widthMm, heightMm)
   return `
   @page {
     size: ${widthMm}mm ${heightMm}mm;
@@ -72,7 +73,7 @@ function buildLabelCss(areaId: string, widthMm: number, heightMm: number): strin
     height: 100% !important;
     max-width: none !important;
     margin: 0 !important;
-    padding: ${LABEL_SAFE_MARGIN_MM}mm !important;
+    padding: ${safeMargin}mm !important;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;

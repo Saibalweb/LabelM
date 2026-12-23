@@ -281,49 +281,127 @@ describe('invoiceService.getById', () => {
 })
 
 describe('invoiceService payment operations', () => {
-  it('records a payment and refetches the invoice', async () => {
-    const insert = createChain(() => ({ data: null, error: null }))
-    const detail = createChain(() => ({ data: invoiceRow, error: null }))
-    supabaseMock.from.mockReturnValueOnce(insert.query).mockReturnValueOnce(detail.query)
+  const paymentRpcRow = {
+    receipt_id: 21,
+    customer_id: 5,
+    receipt_amount: 250,
+    payment_date: '2026-09-25',
+    payment_mode: 'bank_transfer',
+    notes: 'settled',
+    payment_id: 9,
+    invoice_id: 11,
+    invoice_number: 'INV-0011',
+    allocated_amount: 250,
+    invoice_due_after: 250,
+    invoice_status: 'Partial',
+  }
 
-    const inv = await invoiceService.recordPayment(11, {
+  it('records an invoice payment through the receipt RPC', async () => {
+    supabaseMock.rpc.mockResolvedValueOnce({
+      data: [paymentRpcRow],
+      error: null,
+    })
+
+    const result = await invoiceService.recordPayment(11, {
       amount: 250,
       date: '2026-09-25',
       mode: 'bank_transfer',
       notes: 'settled',
+      requestId: '11111111-1111-4111-8111-111111111111',
     })
 
-    const insertArgs = insert.calls.find((c) => c.method === 'insert')?.args[0] as Record<
-      string,
-      unknown
-    >
-    expect(insertArgs).toEqual({
-      invoice_id: 11,
-      amount: 250,
-      payment_date: '2026-09-25',
-      payment_mode: 'bank_transfer',
-      notes: 'settled',
+    expect(supabaseMock.rpc).toHaveBeenCalledWith('record_invoice_payment', {
+      p_invoice_id: 11,
+      p_amount: 250,
+      p_payment_date: '2026-09-25',
+      p_payment_mode: 'bank_transfer',
+      p_notes: 'settled',
+      p_request_id: '11111111-1111-4111-8111-111111111111',
     })
-    expect(inv?.id).toBe(11)
+    expect(result.receiptId).toBe(21)
+    expect(result.amount).toBe(250)
+    expect(result.allocations).toEqual([
+      {
+        paymentId: 9,
+        invoiceId: 11,
+        invoiceNumber: 'INV-0011',
+        amount: 250,
+        invoiceDueAfter: 250,
+        invoiceStatus: 'Partial',
+      },
+    ])
+  })
+
+  it('records an automatic customer payment and maps every allocation', async () => {
+    supabaseMock.rpc.mockResolvedValueOnce({
+      data: [
+        {
+          ...paymentRpcRow,
+          receipt_amount: 650,
+          amount: 650,
+          allocated_amount: 500,
+          invoice_due_after: 0,
+          invoice_status: 'Paid',
+        },
+        {
+          ...paymentRpcRow,
+          payment_id: 10,
+          invoice_id: 12,
+          invoice_number: 'INV-0012',
+          allocated_amount: 150,
+          invoice_due_after: 350,
+          invoice_status: 'Partial',
+        },
+      ],
+      error: null,
+    })
+
+    const result = await invoiceService.recordCustomerPayment(5, {
+      amount: 650,
+      date: '2026-09-25',
+      mode: 'bank_transfer',
+      notes: 'settled',
+      requestId: '22222222-2222-4222-8222-222222222222',
+    })
+
+    expect(supabaseMock.rpc).toHaveBeenCalledWith('record_customer_payment', {
+      p_customer_id: 5,
+      p_amount: 650,
+      p_payment_date: '2026-09-25',
+      p_payment_mode: 'bank_transfer',
+      p_notes: 'settled',
+      p_request_id: '22222222-2222-4222-8222-222222222222',
+    })
+    expect(result.allocations.map((row) => [row.invoiceId, row.amount])).toEqual([
+      [11, 500],
+      [12, 150],
+    ])
   })
 
   it('stores null notes when absent', async () => {
-    const insert = createChain(() => ({ data: null, error: null }))
-    const detail = createChain(() => ({ data: invoiceRow, error: null }))
-    supabaseMock.from.mockReturnValueOnce(insert.query).mockReturnValueOnce(detail.query)
+    supabaseMock.rpc.mockResolvedValueOnce({
+      data: [{ ...paymentRpcRow, notes: null }],
+      error: null,
+    })
 
-    await invoiceService.recordPayment(11, { amount: 1, date: 'd', mode: 'cash' })
-    const insertArgs = insert.calls.find((c) => c.method === 'insert')?.args[0] as Record<
-      string,
-      unknown
-    >
-    expect(insertArgs.notes).toBeNull()
+    await invoiceService.recordPayment(11, { amount: 1, date: '2026-09-25', mode: 'cash' })
+    expect(supabaseMock.rpc).toHaveBeenCalledWith(
+      'record_invoice_payment',
+      expect.objectContaining({ p_notes: null, p_request_id: expect.any(String) })
+    )
   })
 
-  it('updates a payment scoped to its invoice', async () => {
-    const update = createChain(() => ({ data: null, error: null }))
+  it('throws when a payment RPC fails', async () => {
+    supabaseMock.rpc.mockResolvedValueOnce({ data: null, error: new Error('exceeds due') })
+    await expect(
+      invoiceService.recordPayment(11, { amount: 1000, date: '2026-09-25', mode: 'cash' })
+    ).rejects.toThrow('exceeds due')
+  })
+
+  it('updates a payment through its RPC and refetches the invoice', async () => {
+    supabaseMock.rpc.mockResolvedValueOnce({ data: null, error: null })
     const detail = createChain(() => ({ data: invoiceRow, error: null }))
-    supabaseMock.from.mockReturnValueOnce(update.query).mockReturnValueOnce(detail.query)
+    supabaseMock.from.mockReturnValueOnce(detail.query)
 
     await invoiceService.updatePayment(11, 2, {
       amount: 600,
@@ -332,29 +410,36 @@ describe('invoiceService payment operations', () => {
       notes: null,
     })
 
-    const updateArgs = update.calls.find((c) => c.method === 'update')?.args[0] as Record<
-      string,
-      unknown
-    >
-    expect(updateArgs.amount).toBe(600)
-    expect(update.calls.filter((c) => c.method === 'eq').map((c) => c.args)).toEqual([
-      ['id', 2],
-      ['invoice_id', 11],
-    ])
+    expect(supabaseMock.rpc).toHaveBeenCalledWith('update_invoice_payment', {
+      p_invoice_id: 11,
+      p_payment_id: 2,
+      p_amount: 600,
+      p_payment_date: '2026-09-26',
+      p_payment_mode: 'cheque',
+      p_notes: null,
+    })
+    expect(detail.calls.find((c) => c.method === 'eq')?.args).toEqual(['id', 11])
   })
 
-  it('deletes a payment scoped to its invoice', async () => {
-    const del = createChain(() => ({ data: null, error: null }))
+  it('deletes an invoice payment through its RPC', async () => {
+    supabaseMock.rpc.mockResolvedValueOnce({ data: null, error: null })
     const detail = createChain(() => ({ data: invoiceRow, error: null }))
-    supabaseMock.from.mockReturnValueOnce(del.query).mockReturnValueOnce(detail.query)
+    supabaseMock.from.mockReturnValueOnce(detail.query)
 
     const inv = await invoiceService.deletePayment(11, 2)
-    expect(del.calls.find((c) => c.method === 'delete')).toBeDefined()
-    expect(del.calls.filter((c) => c.method === 'eq').map((c) => c.args)).toEqual([
-      ['id', 2],
-      ['invoice_id', 11],
-    ])
+    expect(supabaseMock.rpc).toHaveBeenCalledWith('delete_invoice_payment', {
+      p_invoice_id: 11,
+      p_payment_id: 2,
+    })
     expect(inv?.id).toBe(11)
+  })
+
+  it('deletes a whole receipt through its RPC', async () => {
+    supabaseMock.rpc.mockResolvedValueOnce({ data: 2, error: null })
+    expect(await invoiceService.deleteCustomerReceipt(21)).toBe(2)
+    expect(supabaseMock.rpc).toHaveBeenCalledWith('delete_customer_receipt', {
+      p_receipt_id: 21,
+    })
   })
 })
 
@@ -498,5 +583,131 @@ describe('invoiceService.listByIds', () => {
     const result = await invoiceService.listByIds([])
     expect(result).toEqual([])
     expect(supabaseMock.from).not.toHaveBeenCalled()
+  })
+})
+
+describe('invoiceService account summaries and customer account', () => {
+  const summaryRpcRow = {
+    invoice_id: 11,
+    previous_total_weight: 125.5,
+    previous_total_amount: 4500,
+    previous_total_paid: 3000,
+    previous_total_due: 1500,
+    current_total_weight: 22.5,
+    current_total_amount: 900,
+    current_paid: 700,
+    current_due: 200,
+    total_remaining: 1700,
+  }
+
+  it('maps the receipt parent onto invoice payment allocations', async () => {
+    const { query } = createChain(() => ({
+      data: [
+        {
+          ...invoiceRow,
+          invoice_payments: [
+            {
+              id: 19,
+              receipt_id: 21,
+              amount: 500,
+              payment_date: '2026-09-20',
+              payment_mode: 'cash',
+              notes: null,
+              received_by_name: 'Old Name',
+              created_at: '2026-09-20T10:00:00Z',
+              customer_receipts: {
+                id: 21,
+                customer_id: 5,
+                amount: 650,
+                payment_date: '2026-09-21',
+                payment_mode: 'upi',
+                notes: 'combined',
+                received_by_name: 'Ada',
+                created_at: '2026-09-21T10:00:00Z',
+              },
+            },
+          ],
+        },
+      ],
+      error: null,
+      count: 1,
+    }))
+    supabaseMock.from.mockReturnValue(query)
+
+    const result = await invoiceService.listPage({})
+    expect(result.data[0].payments[0]).toEqual({
+      id: 19,
+      receiptId: 21,
+      receiptAmount: 650,
+      amount: 500,
+      date: '2026-09-21',
+      mode: 'upi',
+      notes: 'combined',
+      receivedBy: 'Ada',
+      createdAt: '2026-09-20T10:00:00Z',
+    })
+  })
+
+  it('loads an invoice detail together with its live account summary', async () => {
+    const { query, calls } = createChain(() => ({ data: invoiceRow, error: null }))
+    supabaseMock.from.mockReturnValue(query)
+    supabaseMock.rpc.mockResolvedValueOnce({ data: [summaryRpcRow], error: null })
+
+    const invoice = await invoiceService.getByIdWithSummary(11)
+
+    expect(supabaseMock.rpc).toHaveBeenCalledWith('invoice_account_summaries', {
+      p_invoice_ids: [11],
+    })
+    expect(calls.find((c) => c.method === 'select')?.args[0]).toContain('customer_receipts(')
+    expect(invoice?.accountSummary).toEqual({
+      invoiceId: 11,
+      previousTotalWeight: 125.5,
+      previousTotalAmount: 4500,
+      previousTotalPaid: 3000,
+      previousTotalDue: 1500,
+      currentTotalWeight: 22.5,
+      currentTotalAmount: 900,
+      currentPaid: 700,
+      currentDue: 200,
+      totalRemaining: 1700,
+    })
+  })
+
+  it('attaches batched summaries for selected invoice exports', async () => {
+    const { query } = createChain(() => ({
+      data: [
+        { ...invoiceRow, id: 12, invoice_number: 'INV-0012' },
+        { ...invoiceRow, id: 11, invoice_number: 'INV-0011' },
+      ],
+      error: null,
+    }))
+    supabaseMock.from.mockReturnValue(query)
+    supabaseMock.rpc.mockResolvedValueOnce({
+      data: [summaryRpcRow, { ...summaryRpcRow, invoice_id: 12, total_remaining: 42 }],
+      error: null,
+    })
+
+    const result = await invoiceService.listByIdsWithSummaries([11, 12])
+
+    expect(result.map((row) => row.id)).toEqual([11, 12])
+    expect(result[0].accountSummary?.totalRemaining).toBe(1700)
+    expect(result[1].accountSummary?.totalRemaining).toBe(42)
+    expect(supabaseMock.rpc).toHaveBeenCalledWith('invoice_account_summaries', {
+      p_invoice_ids: [11, 12],
+    })
+  })
+
+  it('loads every invoice for one customer account', async () => {
+    const { query, calls } = createChain(() => ({ data: [invoiceRow], error: null }))
+    supabaseMock.from.mockReturnValue(query)
+
+    const result = await invoiceService.listByCustomer(5)
+
+    expect(result).toHaveLength(1)
+    expect(calls.find((c) => c.method === 'eq')?.args).toEqual(['customer_id', 5])
+    expect(calls.filter((c) => c.method === 'order').map((c) => c.args)).toEqual([
+      ['created_at', { ascending: false }],
+      ['id', { ascending: false }],
+    ])
   })
 })

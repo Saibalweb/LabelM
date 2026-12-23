@@ -48,6 +48,9 @@ test('invoice wizard, payment lifecycle and status recalculation', async ({ page
   await expect(page.getByText('₹600.00').first()).toBeVisible()
   // Payment history attributes the payment to the recording employee
   await expect(page.getByText(/· by /).first()).toBeVisible()
+  // The live account summary appears at the bottom of the invoice document
+  await expect(page.getByTestId('invoice-account-summary')).toBeVisible()
+  await expect(page.getByText('Total Remaining Payment')).toBeVisible()
 
   // Record the remainder → Paid
   await page.getByRole('button', { name: 'Record Payment' }).click()

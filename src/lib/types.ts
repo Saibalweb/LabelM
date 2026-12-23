@@ -159,11 +159,61 @@ export interface InvoiceLineItem {
 
 export interface InvoicePayment {
   id: number
+  receiptId: number
+  receiptAmount: number
   amount: number
   date: string
   mode: PaymentMode
   notes: string | null
   receivedBy: string | null
+  createdAt: string
+}
+
+export interface InvoiceAccountSummary {
+  invoiceId: number
+  previousTotalWeight: number
+  previousTotalAmount: number
+  previousTotalPaid: number
+  previousTotalDue: number
+  currentTotalWeight: number
+  currentTotalAmount: number
+  currentPaid: number
+  currentDue: number
+  totalRemaining: number
+}
+
+export interface CustomerReceiptAllocation {
+  paymentId: number
+  invoiceId: number
+  invoiceNumber: string
+  amount: number
+}
+
+export interface CustomerReceipt {
+  id: number
+  customerId: number
+  amount: number
+  date: string
+  mode: PaymentMode
+  notes: string | null
+  receivedBy: string | null
+  createdAt: string
+  allocations: CustomerReceiptAllocation[]
+}
+
+export interface CustomerPaymentAllocationResult extends CustomerReceiptAllocation {
+  invoiceDueAfter: number
+  invoiceStatus: InvoiceStatus
+}
+
+export interface CustomerPaymentResult {
+  receiptId: number
+  customerId: number
+  amount: number
+  date: string
+  mode: PaymentMode
+  notes: string | null
+  allocations: CustomerPaymentAllocationResult[]
 }
 
 export interface CompanyPhone {
@@ -285,6 +335,7 @@ export interface Invoice {
   customerSnapshot: CustomerSnapshot | null
   lineItems: InvoiceLineItem[]
   payments: InvoicePayment[]
+  accountSummary?: InvoiceAccountSummary | null
 }
 
 export interface InvoicePreviewRow {
@@ -348,4 +399,5 @@ export interface InvoicePaymentInput {
   date: string
   mode: PaymentMode
   notes?: string | null
+  requestId?: string
 }

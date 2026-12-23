@@ -347,6 +347,75 @@ describe('exportInvoicesPdf', () => {
     expect(rendered.some((line) => line.includes('Precision parts'))).toBe(false)
   })
 
+  it('renders the live account summary in the PDF', async () => {
+    await exportInvoicesPdf(
+      [
+        {
+          ...invoice,
+          accountSummary: {
+            invoiceId: invoice.id,
+            previousTotalWeight: 125.5,
+            previousTotalAmount: 4500,
+            previousTotalPaid: 3000,
+            previousTotalDue: 1500,
+            currentTotalWeight: 10,
+            currentTotalAmount: 1000,
+            currentPaid: 400,
+            currentDue: 600,
+            totalRemaining: 2100,
+          },
+        },
+      ],
+      { company }
+    )
+
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('ACCOUNT SUMMARY')
+    expect(rendered).toContain('Previous Total Weight')
+    expect(rendered).toContain('125.50 g')
+    expect(rendered).toContain('Previous Payments Received')
+    expect(rendered).toContain('Rs 3,000.00')
+    expect(rendered).toContain('Current Invoice Remaining')
+    expect(rendered).toContain('Rs 600.00')
+    expect(rendered).toContain('Total Remaining Payment')
+    expect(rendered).toContain('Rs 2,100.00')
+    expect(rendered.some((line) => line.includes('Account summary as of'))).toBe(true)
+    expect(rendered.some((line) => line.includes('₹'))).toBe(false)
+  })
+
+  it('moves the account summary onto a fresh page when the totals are near the bottom', async () => {
+    const manyItems = Array.from({ length: 34 }, (_, i) => ({
+      id: i + 1,
+      slNo: `LBL-${i + 1}`,
+      date: '2026-09-20',
+      weightG: 1,
+      rate: 100,
+      amount: 100,
+    }))
+    await exportInvoicesPdf(
+      [
+        {
+          ...invoice,
+          lineItems: manyItems,
+          accountSummary: {
+            invoiceId: invoice.id,
+            previousTotalWeight: 0,
+            previousTotalAmount: 0,
+            previousTotalPaid: 0,
+            previousTotalDue: 0,
+            currentTotalWeight: 10,
+            currentTotalAmount: 1000,
+            currentPaid: 0,
+            currentDue: 1000,
+            totalRemaining: 1000,
+          },
+        },
+      ],
+      { company }
+    )
+    expect(pdf.addPage).toHaveBeenCalled()
+  })
+
   it('paginates when the line items overflow the page', async () => {
     const manyItems = Array.from({ length: 200 }, (_, i) => ({
       id: i + 1,

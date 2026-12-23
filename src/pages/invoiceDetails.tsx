@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
@@ -13,14 +13,6 @@ import {
 import { TopNav } from '@/components/layout/TopNav'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -30,10 +22,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { StatusPill } from '@/components/ui/status-pill'
 import { InvoicePrintCard } from '@/components/invoices/InvoicePrintCard'
+import { PaymentDialog } from '@/components/invoices/PaymentDialog'
 import { useAppSelector } from '@/store/hooks'
 import {
   useAppSettingsQuery,
@@ -46,189 +37,15 @@ import {
 import { resolveInvoiceOptions } from '@/lib/documentOptions'
 import { resolveCompanyHeader } from '@/lib/invoiceDocument'
 import { exportInvoicePdf } from '@/lib/documentPdf'
+import { paymentModeLabel } from '@/lib/payment'
 import { runInvoicePrint } from '@/lib/printDocument'
-import type {
-  InvoicePayment,
-  PaymentMode,
-} from '@/lib/types'
-import { formatCurrency, formatDate, todayInputValue } from '@/lib/format'
-import { cn } from '@/lib/utils'
+import type { InvoicePayment, InvoicePaymentInput } from '@/lib/types'
+import { formatCurrency, formatDate } from '@/lib/format'
 
-const paymentModes: { label: string; value: PaymentMode }[] = [
-  { label: 'Cash', value: 'cash' },
-  { label: 'UPI', value: 'upi' },
-  { label: 'Bank Transfer', value: 'bank_transfer' },
-  { label: 'Cheque', value: 'cheque' },
-]
+export { PaymentDialog }
 
-interface PaymentDialogProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  payment: InvoicePayment | null
-  dueAmount: number
-  onSave: (payment: {
-    amount: number
-    date: string
-    mode: PaymentMode
-    notes: string | null
-  }) => void
-}
-
-// Payment flow checklist & requirements live in checklist/duesChecklist.md
-// (payment UX: default date/mode, max-amount clamp, "pay full remaining").
-export function PaymentDialog({
-  open,
-  onOpenChange,
-  payment,
-  dueAmount,
-  onSave,
-}: PaymentDialogProps) {
-  const isEditing = payment != null
-  const maxAmount = dueAmount + (payment?.amount ?? 0)
-  const [amount, setAmount] = useState('')
-  const [date, setDate] = useState(todayInputValue())
-  const [mode, setMode] = useState<PaymentMode>('cash')
-  const [notes, setNotes] = useState('')
-  const [error, setError] = useState('')
-  const [fullAmount, setFullAmount] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    setAmount(payment ? String(payment.amount) : '')
-    setDate(payment?.date ?? todayInputValue())
-    setMode(payment?.mode ?? 'cash')
-    setNotes(payment?.notes ?? '')
-    setError('')
-    setFullAmount(false)
-  }, [open, payment, dueAmount])
-
-  const handleSave = () => {
-    const value = Number(amount)
-    if (!amount || Number.isNaN(value) || value <= 0) {
-      setError('Enter a valid amount greater than zero.')
-      return
-    }
-    if (value > maxAmount) {
-      setError(`Amount cannot exceed the due amount of ${formatCurrency(maxAmount)}.`)
-      return
-    }
-    onSave({
-      amount: value,
-      date,
-      mode,
-      notes: notes.trim() || null,
-    })
-    onOpenChange(false)
-    setNotes('')
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{isEditing ? 'Edit Payment' : 'Record Payment'}</DialogTitle>
-        </DialogHeader>
-
-        <div className="grid gap-5 py-2">
-          <div className="grid gap-2">
-            <Label htmlFor="payment-amount">Amount (₹)</Label>
-            <Input
-              id="payment-amount"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={maxAmount}
-              step="0.01"
-              value={amount}
-              disabled={fullAmount}
-              onChange={(e) => {
-                setAmount(e.target.value)
-                setFullAmount(false)
-                setError('')
-              }}
-              className="h-11 px-4 text-base"
-              autoFocus
-            />
-            {!isEditing ? (
-              <label className="flex cursor-pointer items-center gap-2 font-body-md text-body-md text-on-surface-variant">
-                <input
-                  type="checkbox"
-                  checked={fullAmount}
-                  onChange={(e) => {
-                    setFullAmount(e.target.checked)
-                    if (e.target.checked) {
-                      setAmount(String(maxAmount))
-                      setError('')
-                    }
-                  }}
-                  className="size-4 accent-primary"
-                />
-                <span>
-                  Pay full remaining amount —{' '}
-                  <span className="font-semibold text-primary">{formatCurrency(maxAmount)}</span>
-                </span>
-              </label>
-            ) : null}
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="payment-date">Payment Date</Label>
-            <Input
-              id="payment-date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="h-11 px-4 text-base"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>Payment Mode</Label>
-            <div className="grid grid-cols-2 gap-2">
-              {paymentModes.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  onClick={() => setMode(item.value)}
-                  className={cn(
-                    'h-10 rounded-lg border font-label-sm text-label-sm transition-colors',
-                    mode === item.value
-                      ? 'border-primary bg-primary-container text-on-primary-container'
-                      : 'border-outline-variant hover:bg-surface-container-low'
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="payment-notes">Notes (Optional)</Label>
-            <textarea
-              id="payment-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Add internal notes..."
-              className="min-h-[100px] w-full resize-none rounded-lg border border-input bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
-            />
-          </div>
-        </div>
-
-        <DialogFooter className="gap-2 sm:gap-2">
-          <DialogClose asChild>
-            <Button type="button" variant="outline">
-              Cancel
-            </Button>
-          </DialogClose>
-          <Button type="button" onClick={handleSave}>
-            {isEditing ? 'Save Changes' : 'Save Payment'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
+function isSingleAllocationPayment(payment: InvoicePayment): boolean {
+  return Math.abs(payment.receiptAmount - payment.amount) < 0.005
 }
 
 export function InvoiceDetails() {
@@ -254,50 +71,32 @@ export function InvoiceDetails() {
   const [menuFor, setMenuFor] = useState<InvoicePayment | null>(null)
   const [deleteFor, setDeleteFor] = useState<InvoicePayment | null>(null)
 
-  const handleRecordPayment = async (payment: {
-    amount: number
-    date: string
-    mode: PaymentMode
-    notes: string | null
-  }) => {
+  const handleRecordPayment = async (payment: InvoicePaymentInput) => {
     if (!invoice) return
     try {
       await recordPayment.mutateAsync({
         invoiceId: invoice.id,
-        payment: {
-          amount: payment.amount,
-          date: payment.date,
-          mode: payment.mode,
-          notes: payment.notes,
-        },
+        payment,
       })
       toast.success('Payment recorded')
-    } catch {
+    } catch (error) {
       toast.error('Failed to record payment.')
+      throw error
     }
   }
 
-  const handleEditPayment = async (payment: {
-    amount: number
-    date: string
-    mode: PaymentMode
-    notes: string | null
-  }) => {
+  const handleEditPayment = async (payment: InvoicePaymentInput) => {
     if (!invoice || !editingPayment) return
     try {
       await updatePayment.mutateAsync({
         invoiceId: invoice.id,
         paymentId: editingPayment.id,
-        payment: {
-          amount: payment.amount,
-          date: payment.date,
-          mode: payment.mode,
-          notes: payment.notes,
-        },
+        payment,
       })
       toast.success('Payment updated')
-    } catch {
+    } catch (error) {
       toast.error('Failed to update payment.')
+      throw error
     }
   }
 
@@ -481,7 +280,7 @@ export function InvoiceDetails() {
                               <span className="font-label-sm text-label-sm text-on-surface-variant">
                                 {formatDate(payment.date)}
                               </span>
-                              {canManagePayments ? (
+                              {canManagePayments && isSingleAllocationPayment(payment) ? (
                                 <button
                                   type="button"
                                   onClick={() => setMenuFor(payment)}
@@ -495,9 +294,9 @@ export function InvoiceDetails() {
                           </div>
                           <div className="flex justify-between gap-2 text-xs text-on-surface-variant">
                             <span className="min-w-0 truncate">
-                              {paymentModes.find((item) => item.value === payment.mode)?.label ??
-                                payment.mode}
+                              {paymentModeLabel(payment.mode)}
                               {payment.receivedBy ? ` · by ${payment.receivedBy}` : ''}
+                              {!isSingleAllocationPayment(payment) ? ' · grouped receipt' : ''}
                             </span>
                             {payment.notes ? (
                               <span className="shrink-0 text-right">{payment.notes}</span>

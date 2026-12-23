@@ -1,12 +1,15 @@
 import { supabase } from '@/lib/supabase'
 import { todayISO } from '@/lib/format'
+import { newPaymentRequestId } from '@/lib/payment'
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination'
 import { monthLabel, rangeLabel } from '@/lib/period'
 import type {
   CompanySnapshot,
+  CustomerPaymentResult,
   CustomerSnapshot,
   DueFilters,
   Invoice,
+  InvoiceAccountSummary,
   InvoiceFilters,
   InvoiceGenerationResult,
   InvoiceLineItem,
@@ -36,13 +39,56 @@ interface LabelEmbed {
   amount: number
 }
 
-interface PaymentEmbed {
+interface ReceiptEmbed {
   id: number
+  customer_id: number
   amount: number
   payment_date: string
   payment_mode: PaymentMode
   notes: string | null
   received_by_name: string | null
+  created_at: string
+}
+
+interface PaymentEmbed {
+  id: number
+  receipt_id: number | null
+  receipt_amount?: number
+  amount: number
+  payment_date: string
+  payment_mode: PaymentMode
+  notes: string | null
+  received_by_name: string | null
+  created_at?: string
+  customer_receipts?: ReceiptEmbed | ReceiptEmbed[] | null
+}
+
+interface SummaryRpcRow {
+  invoice_id: number
+  previous_total_weight: number | string
+  previous_total_amount: number | string
+  previous_total_paid: number | string
+  previous_total_due: number | string
+  current_total_weight: number | string
+  current_total_amount: number | string
+  current_paid: number | string
+  current_due: number | string
+  total_remaining: number | string
+}
+
+interface PaymentRpcRow {
+  receipt_id: number
+  customer_id: number
+  receipt_amount: number | string
+  payment_date: string
+  payment_mode: PaymentMode
+  notes: string | null
+  payment_id: number
+  invoice_id: number
+  invoice_number: string
+  allocated_amount: number | string
+  invoice_due_after: number | string
+  invoice_status: InvoiceStatus
 }
 
 interface InvoiceRow {
@@ -63,8 +109,11 @@ interface InvoiceRow {
   invoice_payments: PaymentEmbed[] | null
 }
 
+const PAYMENT_COLUMNS =
+  'id, amount, receipt_id, payment_date, payment_mode, notes, received_by_name, created_at, customer_receipts(id, customer_id, amount, payment_date, payment_mode, notes, received_by_name, created_at)'
+
 const LIST_COLUMNS =
-  'id, invoice_number, customer_id, period_start, period_end, total_amount, total_weight, status, due_date, created_at, company_snapshot, customer_snapshot, customers(name, address, email, phone), invoice_payments(id, amount, payment_date, payment_mode, notes, received_by_name)'
+  `id, invoice_number, customer_id, period_start, period_end, total_amount, total_weight, status, due_date, created_at, company_snapshot, customer_snapshot, customers(name, address, email, phone), invoice_payments(${PAYMENT_COLUMNS})`
 
 const DETAIL_COLUMNS = `${LIST_COLUMNS}, labels(id, sl_no, label_date, weight, rate, amount)`
 
@@ -85,13 +134,53 @@ function toLineItem(row: LabelEmbed): InvoiceLineItem {
 }
 
 function toPayment(row: PaymentEmbed): InvoicePayment {
+  const receipt = first(row.customer_receipts)
   return {
     id: row.id,
-    amount: row.amount,
-    date: row.payment_date,
-    mode: row.payment_mode,
-    notes: row.notes,
-    receivedBy: row.received_by_name ?? null,
+    receiptId: Number(row.receipt_id ?? receipt?.id ?? 0),
+    receiptAmount: Number(receipt?.amount ?? row.receipt_amount ?? row.amount),
+    amount: Number(row.amount),
+    date: receipt?.payment_date ?? row.payment_date,
+    mode: receipt?.payment_mode ?? row.payment_mode,
+    notes: receipt ? receipt.notes : row.notes,
+    receivedBy: receipt?.received_by_name ?? row.received_by_name ?? null,
+    createdAt: row.created_at ?? receipt?.created_at ?? '',
+  }
+}
+
+function toAccountSummary(row: SummaryRpcRow): InvoiceAccountSummary {
+  return {
+    invoiceId: row.invoice_id,
+    previousTotalWeight: Number(row.previous_total_weight),
+    previousTotalAmount: Number(row.previous_total_amount),
+    previousTotalPaid: Number(row.previous_total_paid),
+    previousTotalDue: Number(row.previous_total_due),
+    currentTotalWeight: Number(row.current_total_weight),
+    currentTotalAmount: Number(row.current_total_amount),
+    currentPaid: Number(row.current_paid),
+    currentDue: Number(row.current_due),
+    totalRemaining: Number(row.total_remaining),
+  }
+}
+
+function toCustomerPaymentResult(rows: PaymentRpcRow[]): CustomerPaymentResult {
+  const firstRow = rows[0]
+  if (!firstRow) throw new Error('Payment RPC returned no result')
+  return {
+    receiptId: firstRow.receipt_id,
+    customerId: firstRow.customer_id,
+    amount: Number(firstRow.receipt_amount),
+    date: firstRow.payment_date,
+    mode: firstRow.payment_mode,
+    notes: firstRow.notes,
+    allocations: rows.map((row) => ({
+      paymentId: row.payment_id,
+      invoiceId: row.invoice_id,
+      invoiceNumber: row.invoice_number,
+      amount: Number(row.allocated_amount),
+      invoiceDueAfter: Number(row.invoice_due_after),
+      invoiceStatus: row.invoice_status,
+    })),
   }
 }
 
@@ -152,6 +241,34 @@ function toGenerationResult(row: {
     totalWeight: Number(row.total_weight),
     skipped: (row.skipped as InvoiceGenerationResult['skipped']) ?? null,
   }
+}
+
+async function fetchAccountSummaries(
+  invoiceIds: number[]
+): Promise<Map<number, InvoiceAccountSummary>> {
+  const uniqueIds = [...new Set(invoiceIds)]
+  const summaries = new Map<number, InvoiceAccountSummary>()
+  if (uniqueIds.length === 0) return summaries
+
+  const { data, error } = await supabase.rpc('invoice_account_summaries', {
+    p_invoice_ids: uniqueIds,
+  })
+  if (error) throw new Error(error.message)
+
+  for (const row of (data ?? []) as SummaryRpcRow[]) {
+    const summary = toAccountSummary(row)
+    summaries.set(summary.invoiceId, summary)
+  }
+  return summaries
+}
+
+async function attachAccountSummaries(invoices: Invoice[]): Promise<Invoice[]> {
+  if (invoices.length === 0) return invoices
+  const summaries = await fetchAccountSummaries(invoices.map((invoice) => invoice.id))
+  return invoices.map((invoice) => ({
+    ...invoice,
+    accountSummary: summaries.get(invoice.id) ?? null,
+  }))
 }
 
 function sanitizeTerm(value: string): string {
@@ -306,6 +423,21 @@ export const invoiceService = {
       .filter((invoice): invoice is Invoice => invoice != null)
   },
 
+  async listByCustomer(customerId: number): Promise<Invoice[]> {
+    const { data, error } = await supabase
+      .from('invoices')
+      .select(LIST_COLUMNS)
+      .eq('customer_id', customerId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+    if (error) throw new Error(error.message)
+    return (data ?? []).map((row) => toInvoice(row as unknown as InvoiceRow))
+  },
+
+  async getAccountSummaries(invoiceIds: number[]): Promise<Map<number, InvoiceAccountSummary>> {
+    return fetchAccountSummaries(invoiceIds)
+  },
+
   async listDue(filters: DueFilters = {}): Promise<Invoice[]> {
     const matchingIds = await resolveSearchIds(filters)
     let query = buildDueListQuery(filters, matchingIds).order('created_at', { ascending: false })
@@ -323,6 +455,24 @@ export const invoiceService = {
       .maybeSingle()
     if (error) throw new Error(error.message)
     return data ? toInvoice(data as unknown as InvoiceRow) : null
+  },
+
+  async getByIdWithSummary(id: number): Promise<Invoice | null> {
+    const invoice = await this.getById(id)
+    if (!invoice) return null
+    const summaries = await fetchAccountSummaries([invoice.id])
+    return { ...invoice, accountSummary: summaries.get(invoice.id) ?? null }
+  },
+
+  async listAllWithSummaries(
+    filters: InvoiceFilters = {},
+    sortBy: InvoiceSortKey = 'newest'
+  ): Promise<Invoice[]> {
+    return attachAccountSummaries(await this.listAll(filters, sortBy))
+  },
+
+  async listByIdsWithSummaries(ids: number[]): Promise<Invoice[]> {
+    return attachAccountSummaries(await this.listByIds(ids))
   },
 
   async preview(from: string, to: string): Promise<InvoicePreviewRow[]> {
@@ -385,16 +535,33 @@ export const invoiceService = {
   async recordPayment(
     invoiceId: number,
     input: InvoicePaymentInput
-  ): Promise<Invoice | null> {
-    const { error } = await supabase.from('invoice_payments').insert({
-      invoice_id: invoiceId,
-      amount: input.amount,
-      payment_date: input.date,
-      payment_mode: input.mode,
-      notes: input.notes ?? null,
+  ): Promise<CustomerPaymentResult> {
+    const { data, error } = await supabase.rpc('record_invoice_payment', {
+      p_invoice_id: invoiceId,
+      p_amount: input.amount,
+      p_payment_date: input.date,
+      p_payment_mode: input.mode,
+      p_notes: input.notes ?? null,
+      p_request_id: input.requestId ?? newPaymentRequestId(),
     })
     if (error) throw new Error(error.message)
-    return this.getById(invoiceId)
+    return toCustomerPaymentResult((data ?? []) as PaymentRpcRow[])
+  },
+
+  async recordCustomerPayment(
+    customerId: number,
+    input: InvoicePaymentInput
+  ): Promise<CustomerPaymentResult> {
+    const { data, error } = await supabase.rpc('record_customer_payment', {
+      p_customer_id: customerId,
+      p_amount: input.amount,
+      p_payment_date: input.date,
+      p_payment_mode: input.mode,
+      p_notes: input.notes ?? null,
+      p_request_id: input.requestId ?? newPaymentRequestId(),
+    })
+    if (error) throw new Error(error.message)
+    return toCustomerPaymentResult((data ?? []) as PaymentRpcRow[])
   },
 
   async updatePayment(
@@ -402,16 +569,14 @@ export const invoiceService = {
     paymentId: number,
     input: InvoicePaymentInput
   ): Promise<Invoice | null> {
-    const { error } = await supabase
-      .from('invoice_payments')
-      .update({
-        amount: input.amount,
-        payment_date: input.date,
-        payment_mode: input.mode,
-        notes: input.notes ?? null,
-      })
-      .eq('id', paymentId)
-      .eq('invoice_id', invoiceId)
+    const { error } = await supabase.rpc('update_invoice_payment', {
+      p_invoice_id: invoiceId,
+      p_payment_id: paymentId,
+      p_amount: input.amount,
+      p_payment_date: input.date,
+      p_payment_mode: input.mode,
+      p_notes: input.notes ?? null,
+    })
     if (error) throw new Error(error.message)
     return this.getById(invoiceId)
   },
@@ -420,12 +585,19 @@ export const invoiceService = {
     invoiceId: number,
     paymentId: number
   ): Promise<Invoice | null> {
-    const { error } = await supabase
-      .from('invoice_payments')
-      .delete()
-      .eq('id', paymentId)
-      .eq('invoice_id', invoiceId)
+    const { error } = await supabase.rpc('delete_invoice_payment', {
+      p_invoice_id: invoiceId,
+      p_payment_id: paymentId,
+    })
     if (error) throw new Error(error.message)
     return this.getById(invoiceId)
+  },
+
+  async deleteCustomerReceipt(receiptId: number): Promise<number> {
+    const { data, error } = await supabase.rpc('delete_customer_receipt', {
+      p_receipt_id: receiptId,
+    })
+    if (error) throw new Error(error.message)
+    return Number(data ?? 0)
   },
 }

@@ -1,4 +1,5 @@
 import logoUrl from '@/assets/brand/logo.svg'
+import { InvoiceAccountSummarySection } from '@/components/invoices/InvoiceAccountSummarySection'
 import { DEFAULT_INVOICE_OPTIONS } from '@/lib/documentOptions'
 import { resolveInvoiceCustomer } from '@/lib/invoiceDocument'
 import { formatAmount, formatCurrency, formatDate, formatWeight } from '@/lib/format'
@@ -171,6 +172,10 @@ export function InvoicePrintCard({
           </div>
         </div>
       </div>
+
+      {invoice.accountSummary ? (
+        <InvoiceAccountSummarySection summary={invoice.accountSummary} />
+      ) : null}
     </div>
   )
 }

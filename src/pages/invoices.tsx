@@ -293,8 +293,8 @@ export function Invoices() {
   }
 
   const loadInvoices = async (): Promise<Invoice[]> => {
-    if (selectedIds.size > 0) return invoiceService.listByIds([...selectedIds])
-    return invoiceService.listAll(filters, sortBy)
+    if (selectedIds.size > 0) return invoiceService.listByIdsWithSummaries([...selectedIds])
+    return invoiceService.listAllWithSummaries(filters, sortBy)
   }
 
   const exportPdf = async (invoicesToExport: Invoice[]) => {
@@ -324,7 +324,7 @@ export function Invoices() {
   const handleBulkPrint = async () => {
     if (selectedIds.size === 0) return
     try {
-      const selected = await invoiceService.listByIds([...selectedIds])
+      const selected = await invoiceService.listByIdsWithSummaries([...selectedIds])
       if (selected.length === 0) return
       setBulkPrintInvoices(selected)
     } catch {

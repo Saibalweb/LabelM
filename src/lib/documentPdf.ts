@@ -581,6 +581,83 @@ function drawInvoice(
   y += 8
   write('Total', totalsX, y, { size: 12, bold: true })
   write(formatCurrency(invoice.totalAmount), right, y, { size: 13, bold: true, align: 'right' })
+
+  const summary = invoice.accountSummary
+  if (!summary) return
+
+  if (y > bottom - 58) {
+    doc.addPage('a4', 'portrait')
+    y = A4_MARGIN_MM + 4
+  }
+
+  y += 9
+  doc.setDrawColor(120)
+  doc.setLineWidth(0.4)
+  doc.line(left, y, right, y)
+  doc.setLineWidth(0.2)
+  y += 5
+  write('ACCOUNT SUMMARY', left, y, { size: 9, bold: true })
+  write(`Account summary as of ${formatDate(new Date().toISOString())}`, right, y, {
+    size: 8,
+    align: 'right',
+  })
+  y += 5
+
+  const columnGap = 6
+  const columnWidth = (contentWidth - columnGap) / 2
+  const leftColumn = left
+  const rightColumn = left + columnWidth + columnGap
+  const rightEdge = (column: number) => column + columnWidth
+
+  write('PREVIOUS INVOICES', leftColumn, y, { size: 7.5, bold: true })
+  write('CURRENT INVOICE', rightColumn, y, { size: 7.5, bold: true })
+  y += 4.5
+
+  const previousRows: [string, string][] = [
+    ['Previous Total Weight', `${formatWeight(summary.previousTotalWeight)} g`],
+    ['Previous Total Billed', formatCurrency(summary.previousTotalAmount)],
+    ['Previous Payments Received', formatCurrency(summary.previousTotalPaid)],
+    ['Previous Remaining Due', formatCurrency(summary.previousTotalDue)],
+  ]
+  const currentRows: [string, string][] = [
+    ['Current Invoice Weight', `${formatWeight(summary.currentTotalWeight)} g`],
+    ['Current Invoice Total', formatCurrency(summary.currentTotalAmount)],
+    ['Current Invoice Paid', formatCurrency(summary.currentPaid)],
+    ['Current Invoice Remaining', formatCurrency(summary.currentDue)],
+  ]
+  const rowCount = Math.max(previousRows.length, currentRows.length)
+  for (let index = 0; index < rowCount; index++) {
+    const previous = previousRows[index]
+    const current = currentRows[index]
+    if (previous) {
+      write(previous[0], leftColumn, y, { size: 7.5 })
+      write(previous[1], rightEdge(leftColumn), y, {
+        size: 7.5,
+        bold: true,
+        align: 'right',
+      })
+    }
+    if (current) {
+      write(current[0], rightColumn, y, { size: 7.5 })
+      write(current[1], rightEdge(rightColumn), y, {
+        size: 7.5,
+        bold: true,
+        align: 'right',
+      })
+    }
+    y += 4.5
+  }
+
+  y += 2.5
+  doc.setDrawColor(120)
+  doc.line(left, y, right, y)
+  y += 5
+  write('Total Remaining Payment', left, y, { size: 9, bold: true })
+  write(formatCurrency(summary.totalRemaining), right, y, {
+    size: 11,
+    bold: true,
+    align: 'right',
+  })
 }
 
 /**

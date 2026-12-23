@@ -16,6 +16,7 @@ import { Customers } from '@/pages/customers'
 import { Invoices } from '@/pages/invoices'
 import { CreateInvoice } from '@/pages/createInvoice'
 import { Dues } from '@/pages/dues'
+import { CustomerAccount } from '@/pages/customerAccount'
 import { InvoiceDetails } from '@/pages/invoiceDetails'
 import { Settings } from '@/pages/settings'
 import { Team } from '@/pages/team'
@@ -63,6 +64,7 @@ function App() {
             }
           />
           <Route path="/dues" element={<Dues />} />
+          <Route path="/dues/customer/:customerId" element={<CustomerAccount />} />
           <Route path="/invoice/:id" element={<InvoiceDetails />} />
           <Route path="/settings" element={<Settings />} />
           <Route

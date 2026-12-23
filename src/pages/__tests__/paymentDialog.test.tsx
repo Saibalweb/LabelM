@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { PaymentDialog } from '@/pages/invoiceDetails'
+import { PaymentDialog, CustomerPaymentDialog } from '@/components/invoices/PaymentDialog'
 import { todayInputValue } from '@/lib/format'
-import type { InvoicePayment, PaymentMode } from '@/lib/types'
+import type { Invoice, InvoicePayment, InvoicePaymentInput } from '@/lib/types'
 
 vi.mock('@/hooks/queries', () => ({
   useInvoiceQuery: vi.fn(() => ({ data: undefined, isPending: false })),
@@ -12,12 +12,7 @@ vi.mock('@/hooks/queries', () => ({
   useDeletePayment: vi.fn(() => ({ mutateAsync: vi.fn() })),
 }))
 
-type SaveArgs = {
-  amount: number
-  date: string
-  mode: PaymentMode
-  notes: string | null
-}
+type SaveArgs = InvoicePaymentInput
 
 function renderDialog(
   props: {
@@ -27,7 +22,9 @@ function renderDialog(
     onSave?: (payment: SaveArgs) => void
   } = {}
 ) {
-  const onSave = (props.onSave ?? vi.fn()) as ReturnType<typeof vi.fn> & ((payment: SaveArgs) => void)
+  const onSave = vi.fn((payment: InvoicePaymentInput) => {
+    props.onSave?.(payment)
+  })
   const utils = render(
     <PaymentDialog
       open={props.open ?? true}
@@ -180,6 +177,7 @@ describe('PaymentDialog validation', () => {
         date: expect.any(String),
         mode: 'upi',
         notes: 'paid via UPI ref 123',
+        requestId: expect.any(String),
       })
     )
   })
@@ -200,11 +198,14 @@ describe('PaymentDialog editing mode', () => {
     renderDialog({
       payment: {
         id: 3,
+        receiptId: 8,
+        receiptAmount: 120,
         amount: 120,
         date: '2026-09-10',
         mode: 'cheque',
         notes: 'cheque 42',
         receivedBy: null,
+        createdAt: '2026-09-10T10:00:00Z',
       },
       dueAmount: 500,
     })
@@ -218,11 +219,14 @@ describe('PaymentDialog editing mode', () => {
     const { onSave } = renderDialog({
       payment: {
         id: 3,
+        receiptId: 8,
+        receiptAmount: 120,
         amount: 120,
         date: '2026-09-10',
         mode: 'cheque',
         notes: null,
         receivedBy: null,
+        createdAt: '2026-09-10T10:00:00Z',
       },
       dueAmount: 500,
     })
@@ -241,11 +245,14 @@ describe('PaymentDialog editing mode', () => {
     const { onSave } = renderDialog({
       payment: {
         id: 3,
+        receiptId: 8,
+        receiptAmount: 120,
         amount: 120,
         date: '2026-09-10',
         mode: 'cheque',
         notes: null,
         receivedBy: null,
+        createdAt: '2026-09-10T10:00:00Z',
       },
       dueAmount: 500,
     })
@@ -266,5 +273,139 @@ describe('PaymentDialog modes', () => {
     for (const label of ['Cash', 'UPI', 'Bank Transfer', 'Cheque']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
     }
+  })
+})
+
+function accountInvoice(overrides: Partial<Invoice>): Invoice {
+  return {
+    id: 1,
+    invoiceNumber: 'INV-0001',
+    customerId: 7,
+    customerName: 'Acme Trading',
+    customerAddress: null,
+    customerEmail: null,
+    customerPhone: null,
+    periodStart: '2026-01-01',
+    periodEnd: '2026-02-01',
+    billingPeriod: 'Jan 2026',
+    period: 'Jan 1, 2026 - Jan 31, 2026',
+    totalAmount: 500,
+    totalWeight: 10,
+    status: 'Unpaid',
+    dueDate: '2026-02-15',
+    createdAt: '2026-01-15T10:00:00Z',
+    paid: 0,
+    due: 500,
+    companySnapshot: null,
+    customerSnapshot: null,
+    lineItems: [],
+    payments: [],
+    ...overrides,
+  }
+}
+
+describe('CustomerPaymentDialog automatic allocation', () => {
+  const invoices = [
+    accountInvoice({ id: 20, invoiceNumber: 'INV-0020', due: 500, createdAt: '2026-01-15T10:00:00Z' }),
+    accountInvoice({ id: 10, invoiceNumber: 'INV-0010', due: 200, createdAt: '2026-01-10T10:00:00Z' }),
+  ]
+
+  it('previews oldest-first allocation while entering an amount', async () => {
+    const user = userEvent.setup()
+    render(
+      <CustomerPaymentDialog
+        open
+        onOpenChange={vi.fn()}
+        customerName="Acme Trading"
+        totalOutstanding={700}
+        openInvoices={invoices}
+        onSave={vi.fn()}
+      />
+    )
+
+    expect(screen.queryByTestId('payment-allocation-preview')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Amount (₹)'), '500')
+
+    const preview = screen.getByTestId('payment-allocation-preview')
+    expect(preview).toHaveTextContent('INV-0010')
+    expect(preview).toHaveTextContent('INV-0020')
+    expect(preview).toHaveTextContent('₹200.00')
+    expect(preview).toHaveTextContent('₹300.00')
+  })
+
+  it('fills the full outstanding amount and saves', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn((_payment: InvoicePaymentInput) => undefined)
+    render(
+      <CustomerPaymentDialog
+        open
+        onOpenChange={vi.fn()}
+        customerName="Acme Trading"
+        totalOutstanding={700}
+        openInvoices={invoices}
+        onSave={onSave}
+      />
+    )
+
+    await user.click(screen.getByRole('checkbox', { name: /Pay full outstanding/ }))
+    expect(screen.getByLabelText('Amount (₹)')).toHaveValue(700)
+    await user.click(screen.getByRole('button', { name: 'Save Payment' }))
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        amount: 700,
+        date: expect.any(String),
+        mode: 'cash',
+        notes: null,
+        requestId: expect.any(String),
+      })
+    )
+  })
+
+  it('rejects an amount above total outstanding and keeps the dialog open', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    const onOpenChange = vi.fn()
+    render(
+      <CustomerPaymentDialog
+        open
+        onOpenChange={onOpenChange}
+        customerName="Acme Trading"
+        totalOutstanding={700}
+        openInvoices={invoices}
+        onSave={onSave}
+      />
+    )
+
+    await user.type(screen.getByLabelText('Amount (₹)'), '701')
+    expect(screen.getByTestId('payment-allocation-preview')).toHaveTextContent(
+      /above total outstanding/
+    )
+    await user.click(screen.getByRole('button', { name: 'Save Payment' }))
+
+    expect(screen.getByText(/Amount cannot exceed the outstanding due/)).toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('shows an error and stays open when saving fails', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    render(
+      <CustomerPaymentDialog
+        open
+        onOpenChange={onOpenChange}
+        customerName="Acme Trading"
+        totalOutstanding={700}
+        openInvoices={invoices}
+        onSave={vi.fn().mockRejectedValue(new Error('payment exceeds total outstanding due'))}
+      />
+    )
+
+    await user.type(screen.getByLabelText('Amount (₹)'), '700')
+    await user.click(screen.getByRole('button', { name: 'Save Payment' }))
+
+    expect(await screen.findByText('payment exceeds total outstanding due')).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
   })
 })

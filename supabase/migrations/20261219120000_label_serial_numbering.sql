@@ -91,4 +91,3 @@ revoke execute on function public.next_label_number(date, integer) from public, 
 grant execute on function public.next_label_number(date, integer) to authenticated;
 
 notify pgrst, 'reload schema';
--

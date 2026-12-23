@@ -1,5 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_LABEL_OPTIONS } from '@/lib/documentOptions'
 import type { Invoice, Label } from '@/lib/types'
+
+const barcode = vi.hoisted(() => ({
+  barcodePngDataUrl: vi.fn(
+    (): { dataUrl: string; widthPx: number; heightPx: number } | null => ({
+      dataUrl: 'data:image/png;base64,barcode',
+      widthPx: 360,
+      heightPx: 50,
+    })
+  ),
+}))
 
 const pdf = vi.hoisted(() => {
   const save = vi.fn()
@@ -10,6 +21,7 @@ const pdf = vi.hoisted(() => {
   const setDrawColor = vi.fn()
   const setLineWidth = vi.fn()
   const line = vi.fn()
+  const rect = vi.fn()
   const addImage = vi.fn()
   const getTextDimensions = vi.fn(() => ({ w: 10, h: 3 }))
   const jsPDF = vi.fn(function () {
@@ -22,14 +34,18 @@ const pdf = vi.hoisted(() => {
       setDrawColor,
       setLineWidth,
       line,
+      rect,
       addImage,
       getTextDimensions,
     }
   })
-  return { jsPDF, save, addPage, text }
+  return { jsPDF, save, addPage, text, addImage }
 })
 
 vi.mock('jspdf', () => ({ jsPDF: pdf.jsPDF }))
+vi.mock('@/lib/barcode', () => ({
+  barcodePngDataUrl: barcode.barcodePngDataUrl,
+}))
 
 import { exportInvoicePdf, exportInvoicesPdf, exportLabelPdf, exportLabelsPdf } from '@/lib/documentPdf'
 
@@ -101,7 +117,7 @@ describe('exportLabelsPdf', () => {
 
     expect(pdf.jsPDF).toHaveBeenCalledWith({
       unit: 'mm',
-      format: [60, 40],
+      format: [50, 50],
       orientation: 'landscape',
     })
     // one addPage for the second label
@@ -118,11 +134,127 @@ describe('exportLabelsPdf', () => {
     })
   })
 
+  it('renders a compact 2x1 label with required fields and barcode', async () => {
+    await exportLabelsPdf([{ ...label, slNo: '26000007' }], {
+      widthMm: 50.8,
+      heightMm: 25.4,
+      company,
+      options: {
+        ...DEFAULT_LABEL_OPTIONS,
+        showRate: true,
+        showPhone: true,
+        showAddress: true,
+      },
+    })
+
+    expect(pdf.jsPDF).toHaveBeenCalledWith({
+      unit: 'mm',
+      format: [50.8, 25.4],
+      orientation: 'landscape',
+    })
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('COMPANY')
+    expect(rendered).toContain('CUSTOMER')
+    expect(rendered.some((line) => line.includes('MAIRA 3D CAM'))).toBe(true)
+    expect(rendered).toContain('ACME TRADING')
+    expect(rendered.some((line) => line.startsWith('DATE:') && line.includes('WT:'))).toBe(true)
+    expect(rendered).toContain('Rs 1,000.00')
+    expect(rendered).toContain('26000007')
+    expect(rendered.some((line) => line.includes('RATE:'))).toBe(false)
+    expect(rendered.some((line) => line.includes('TEL:'))).toBe(false)
+    expect(rendered.some((line) => line.includes('Plot 5'))).toBe(false)
+    expect(barcode.barcodePngDataUrl).toHaveBeenCalledWith('26000007')
+    expect(pdf.addImage).toHaveBeenCalledWith(
+      'data:image/png;base64,barcode',
+      'PNG',
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number)
+    )
+  })
+
+  it('draws the serial fallback on compact labels when the barcode is off', async () => {
+    await exportLabelsPdf([{ ...label, slNo: '26000007' }], {
+      widthMm: 50.8,
+      heightMm: 25.4,
+      options: { ...DEFAULT_LABEL_OPTIONS, showBarcode: false },
+    })
+
+    expect(pdf.addImage).not.toHaveBeenCalled()
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('26000007')
+    expect(rendered.some((line) => line.startsWith('DATE:') && line.includes('WT:'))).toBe(true)
+  })
+
   it('replaces the rupee sign with a PDF-safe ASCII equivalent', async () => {
     await exportLabelsPdf([label])
     const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
-    expect(rendered).toContain('AMOUNT - Rs 1,000.00')
+    expect(rendered).toContain('GRAND TOTAL:')
+    expect(rendered).toContain('Rs 1,000.00')
     expect(rendered.some((line) => line.includes('₹'))).toBe(false)
+  })
+
+  it('draws the barcode image when enabled', async () => {
+    await exportLabelsPdf([label])
+
+    expect(barcode.barcodePngDataUrl).toHaveBeenCalledWith('LBL-0001')
+    expect(pdf.addImage).toHaveBeenCalledWith(
+      'data:image/png;base64,barcode',
+      'PNG',
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number)
+    )
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('LBL-0001')
+  })
+
+  it('draws the barcode without serial text when SL No is hidden', async () => {
+    await exportLabelsPdf([label], {
+      options: { ...DEFAULT_LABEL_OPTIONS, showSlNo: false, showBarcode: true },
+    })
+
+    expect(barcode.barcodePngDataUrl).toHaveBeenCalledWith('LBL-0001')
+    expect(pdf.addImage).toHaveBeenCalled()
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).not.toContain('SERIAL NO.')
+    expect(rendered).not.toContain('LBL-0001')
+  })
+
+  it('skips the barcode when the option is off', async () => {
+    await exportLabelsPdf([label], {
+      options: { ...DEFAULT_LABEL_OPTIONS, showSlNo: true, showBarcode: false },
+    })
+
+    expect(barcode.barcodePngDataUrl).not.toHaveBeenCalled()
+    expect(pdf.addImage).not.toHaveBeenCalled()
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('SERIAL NO.')
+    expect(rendered).toContain('LBL-0001')
+  })
+
+  it('falls back to serial text when barcode generation fails', async () => {
+    barcode.barcodePngDataUrl.mockReturnValueOnce(null)
+    await exportLabelsPdf([label])
+
+    expect(pdf.addImage).not.toHaveBeenCalled()
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('SERIAL NO.')
+    expect(rendered).toContain('LBL-0001')
+  })
+
+  it('does not fall back to serial text when SL No is hidden', async () => {
+    barcode.barcodePngDataUrl.mockReturnValueOnce(null)
+    await exportLabelsPdf([label], {
+      options: { ...DEFAULT_LABEL_OPTIONS, showSlNo: false, showBarcode: true },
+    })
+
+    expect(pdf.addImage).not.toHaveBeenCalled()
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).not.toContain('SERIAL NO.')
+    expect(rendered).not.toContain('LBL-0001')
   })
 
   it('omits disabled fields from the rendered text', async () => {
@@ -131,6 +263,7 @@ describe('exportLabelsPdf', () => {
         showCompanyName: false,
         showCustomerName: true,
         showSlNo: false,
+        showBarcode: false,
         showDate: true,
         showWeight: true,
         showAmount: true,
@@ -144,7 +277,8 @@ describe('exportLabelsPdf', () => {
     const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
     expect(rendered).toContain('Acme Trading'.toUpperCase())
     expect(rendered.some((line) => line.includes('Maira 3D Cam'))).toBe(false)
-    expect(rendered.some((line) => line.includes('SL No'))).toBe(false)
+    expect(rendered).not.toContain('SERIAL NO.')
+    expect(rendered).not.toContain('LBL-0001')
   })
 })
 
@@ -211,6 +345,75 @@ describe('exportInvoicesPdf', () => {
     expect(rendered.some((line) => line.includes('GSTIN'))).toBe(false)
     expect(rendered.some((line) => line.includes('Due Date:'))).toBe(false)
     expect(rendered.some((line) => line.includes('Precision parts'))).toBe(false)
+  })
+
+  it('renders the live account summary in the PDF', async () => {
+    await exportInvoicesPdf(
+      [
+        {
+          ...invoice,
+          accountSummary: {
+            invoiceId: invoice.id,
+            previousTotalWeight: 125.5,
+            previousTotalAmount: 4500,
+            previousTotalPaid: 3000,
+            previousTotalDue: 1500,
+            currentTotalWeight: 10,
+            currentTotalAmount: 1000,
+            currentPaid: 400,
+            currentDue: 600,
+            totalRemaining: 2100,
+          },
+        },
+      ],
+      { company }
+    )
+
+    const rendered = pdf.text.mock.calls.map((call) => call[0] as string)
+    expect(rendered).toContain('ACCOUNT SUMMARY')
+    expect(rendered).toContain('Previous Total Weight')
+    expect(rendered).toContain('125.50 g')
+    expect(rendered).toContain('Previous Payments Received')
+    expect(rendered).toContain('Rs 3,000.00')
+    expect(rendered).toContain('Current Invoice Remaining')
+    expect(rendered).toContain('Rs 600.00')
+    expect(rendered).toContain('Total Remaining Payment')
+    expect(rendered).toContain('Rs 2,100.00')
+    expect(rendered.some((line) => line.includes('Account summary as of'))).toBe(true)
+    expect(rendered.some((line) => line.includes('₹'))).toBe(false)
+  })
+
+  it('moves the account summary onto a fresh page when the totals are near the bottom', async () => {
+    const manyItems = Array.from({ length: 34 }, (_, i) => ({
+      id: i + 1,
+      slNo: `LBL-${i + 1}`,
+      date: '2026-09-20',
+      weightG: 1,
+      rate: 100,
+      amount: 100,
+    }))
+    await exportInvoicesPdf(
+      [
+        {
+          ...invoice,
+          lineItems: manyItems,
+          accountSummary: {
+            invoiceId: invoice.id,
+            previousTotalWeight: 0,
+            previousTotalAmount: 0,
+            previousTotalPaid: 0,
+            previousTotalDue: 0,
+            currentTotalWeight: 10,
+            currentTotalAmount: 1000,
+            currentPaid: 0,
+            currentDue: 1000,
+            totalRemaining: 1000,
+          },
+        },
+      ],
+      { company }
+    )
+    expect(pdf.addPage).toHaveBeenCalled()
   })
 
   it('paginates when the line items overflow the page', async () => {

@@ -42,6 +42,15 @@ export function useCustomersQuery() {
   })
 }
 
+export function useCustomerQuery(id: number | undefined) {
+  return useQuery({
+    queryKey: [...queryKeys.customers, 'detail', id],
+    queryFn: () => (id != null ? customerService.getById(id) : null),
+    enabled: id != null,
+    staleTime: LIST_STALE_TIME,
+  })
+}
+
 export function useCustomerSearchQuery(query: string, limit = 25) {
   const trimmed = query.trim()
   return useQuery({
@@ -283,9 +292,19 @@ export function useInvoiceListQuery(
 export function useInvoiceQuery(id: number | undefined) {
   return useQuery({
     queryKey: [...queryKeys.invoices, 'detail', id],
-    queryFn: () => (id != null ? invoiceService.getById(id) : null),
+    queryFn: () => (id != null ? invoiceService.getByIdWithSummary(id) : null),
     enabled: id != null,
-    staleTime: LIST_STALE_TIME,
+    staleTime: 0,
+  })
+}
+
+export function useCustomerInvoicesQuery(customerId: number | undefined) {
+  return useQuery({
+    queryKey: [...queryKeys.invoices, 'customer-account', customerId],
+    queryFn: () =>
+      customerId != null ? invoiceService.listByCustomer(customerId) : Promise.resolve([]),
+    enabled: customerId != null,
+    staleTime: 0,
   })
 }
 
@@ -344,6 +363,28 @@ export function useRecordPayment() {
       invoiceId: number
       payment: InvoicePaymentInput
     }) => invoiceService.recordPayment(invoiceId, payment),
+    onSuccess: () => invalidateInvoiceData(queryClient),
+  })
+}
+
+export function useRecordCustomerPayment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      customerId,
+      payment,
+    }: {
+      customerId: number
+      payment: InvoicePaymentInput
+    }) => invoiceService.recordCustomerPayment(customerId, payment),
+    onSuccess: () => invalidateInvoiceData(queryClient),
+  })
+}
+
+export function useDeleteCustomerReceipt() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (receiptId: number) => invoiceService.deleteCustomerReceipt(receiptId),
     onSuccess: () => invalidateInvoiceData(queryClient),
   })
 }

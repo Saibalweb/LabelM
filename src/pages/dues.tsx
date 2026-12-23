@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import { TopNav, MobileSearchBar } from '@/components/layout/TopNav'
+import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -29,6 +30,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useCustomersQuery, useDueInvoicesQuery } from '@/hooks/queries'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import type {
   DueAgingBucket,
   DueFilters,
@@ -37,7 +39,7 @@ import type {
   Invoice,
   InvoiceStatus,
 } from '@/lib/types'
-import { formatCurrency, formatCurrencyWhole } from '@/lib/format'
+import { formatCurrency, formatCurrencyWhole, parseOptionalNumber, todayISO } from '@/lib/format'
 import { currentMonthValue, isoDate, monthBounds } from '@/lib/period'
 import { cn } from '@/lib/utils'
 
@@ -69,23 +71,9 @@ const dueWindowButtons: { value: DueWindow; label: string }[] = [
   { value: 'month', label: 'This Month' },
 ]
 
-const avatarStyles = [
-  'bg-primary-container text-on-primary-container',
-  'bg-secondary-container text-on-secondary-container',
-  'bg-tertiary-container text-on-tertiary-container',
-  'bg-primary-fixed-dim text-on-primary-fixed',
-]
-
-const invoiceStatusStyles: Record<InvoiceStatus, string> = {
-  Paid: 'bg-secondary-container text-on-secondary-container',
-  Unpaid: 'bg-destructive/10 text-destructive',
-  Partial: 'bg-tertiary-container text-on-tertiary-container',
-}
-
 interface DuesInvoice {
   invoice: Invoice
   daysOverdue: number
-  statusLabel: string
 }
 
 interface DuesCustomer {
@@ -104,10 +92,6 @@ function parseDate(value: string | null): Date {
   return new Date(`${value ?? '1970-01-01'} 00:00:00`)
 }
 
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10)
-}
-
 function daysUntilDue(invoice: Invoice, todayMs: number): number {
   return Math.floor((parseDate(invoice.dueDate).getTime() - todayMs) / DAY_MS)
 }
@@ -116,15 +100,6 @@ function inAgingBucket(days: number, bucket: DueAgingBucket): boolean {
   if (bucket === 'overdue-1-30') return days >= 1 && days <= 30
   if (bucket === 'overdue-31-60') return days >= 31 && days <= 60
   return days > 60
-}
-
-function useDebouncedValue<T>(value: T, delay = 300): T {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay)
-    return () => clearTimeout(timer)
-  }, [value, delay])
-  return debounced
 }
 
 function dueWindowBounds(
@@ -192,8 +167,6 @@ export function Dues() {
   const { data: customerList = [] } = useCustomersQuery()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortKey>('Highest Due First')
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-
   const [filterOpen, setFilterOpen] = useState(false)
   const [preset, setPreset] = useState<DuePreset>('all')
   const [statuses, setStatuses] = useState<InvoiceStatus[]>([])
@@ -233,10 +206,6 @@ export function Dues() {
       if (invoice.due <= 0) continue
       const dueDateMs = parseDate(invoice.dueDate).getTime()
       const daysOverdue = Math.max(0, Math.floor((todayMs - dueDateMs) / DAY_MS))
-      const statusLabel =
-        invoice.status === 'Partial'
-          ? `Partial (${Math.round((invoice.paid / invoice.totalAmount) * 100)}%)`
-          : 'Unpaid'
       const entry = byCustomer.get(invoice.customerId) ?? {
         customerId: invoice.customerId,
         customer: invoice.customerName,
@@ -249,7 +218,7 @@ export function Dues() {
       entry.totalDue += invoice.due
       entry.oldestDays = Math.max(entry.oldestDays, daysOverdue)
       if (daysOverdue > 0) entry.overdue = true
-      entry.invoices.push({ invoice, daysOverdue, statusLabel })
+      entry.invoices.push({ invoice, daysOverdue })
       byCustomer.set(invoice.customerId, entry)
     }
     return Array.from(byCustomer.values())
@@ -257,8 +226,8 @@ export function Dues() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const min = minAmount !== '' ? parseFloat(minAmount) : null
-    const max = maxAmount !== '' ? parseFloat(maxAmount) : null
+    const min = parseOptionalNumber(minAmount)
+    const max = parseOptionalNumber(maxAmount)
     const list = duesCustomers.filter((c) => {
       if (
         q &&
@@ -337,15 +306,7 @@ export function Dues() {
           ? 'Due This Month'
           : 'All Time'
 
-  const toggle = (id: number) => {
-    const key = String(id)
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }
+  const openCustomerAccount = (id: number) => navigate(`/dues/customer/${id}`)
 
   const toggleStatus = (s: InvoiceStatus) => {
     setStatuses((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))
@@ -519,31 +480,25 @@ export function Dues() {
                 </div>
               ) : (
                 filtered.map((customer) => {
-                  const isOpen = expanded.has(String(customer.customerId))
                   return (
                     <div key={customer.customerId} className="border-b border-outline-variant last:border-b-0">
                       <div
                         role="button"
                         tabIndex={0}
-                        onClick={() => toggle(customer.customerId)}
+                        onClick={() => openCustomerAccount(customer.customerId)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault()
-                            toggle(customer.customerId)
+                            openCustomerAccount(customer.customerId)
                           }
                         }}
                         className="group grid min-h-16 cursor-pointer grid-cols-1 items-center gap-4 px-6 py-4 transition-colors hover:bg-surface md:grid-cols-12"
                       >
                         <div className="col-span-12 flex items-center justify-between gap-3 md:col-span-5 md:justify-start">
                           <div className="flex min-w-0 items-center gap-3">
-                            <div
-                              className={cn(
-                                'flex size-10 shrink-0 items-center justify-center rounded-full border border-outline-variant text-sm font-bold',
-                                avatarStyles[customer.tone % avatarStyles.length]
-                              )}
-                            >
+                            <Avatar variant="dues" index={customer.tone}>
                               #{customer.customerId}
-                            </div>
+                            </Avatar>
                             <div className="min-w-0">
                               <div className="truncate font-body-md text-body-md font-medium text-on-surface">
                                 {customer.customer}
@@ -578,75 +533,16 @@ export function Dues() {
                             {customer.overdue ? 'Overdue' : 'Action Required'}
                           </span>
                         </div>
-                        <div className="col-span-12 flex items-center justify-between gap-2 md:col-span-2 md:justify-center">
+                        <div className="col-span-12 flex items-center justify-end gap-2 md:col-span-2">
                           <span className="font-label-sm text-label-sm text-on-surface-variant uppercase md:hidden">
-                            Invoices
+                            Account
                           </span>
-                          <ChevronDown
-                            className={cn(
-                              'size-5 text-on-surface-variant transition-transform duration-200',
-                              isOpen && 'rotate-180'
-                            )}
-                          />
+                          <span className="font-label-sm text-label-sm font-semibold text-primary">
+                            View Account
+                          </span>
+                          <ChevronRight className="size-5 text-on-surface-variant transition-transform group-hover:translate-x-0.5" />
                         </div>
                       </div>
-
-                      {isOpen ? (
-                        <div className="border-t border-outline-variant bg-surface-container-lowest/60 px-6 py-2">
-                          {customer.invoices.map(({ invoice, statusLabel }) => (
-                            <div
-                              key={invoice.id}
-                              className="grid grid-cols-1 items-center gap-4 border-b border-outline-variant py-4 last:border-b-0 md:grid-cols-12"
-                            >
-                              <div className="col-span-12 flex items-center justify-between gap-3 md:col-span-5 md:justify-start md:pl-2">
-                                <div className="flex min-w-0 flex-col gap-1">
-                                  <span className="font-label-md text-label-md font-bold text-on-surface">
-                                    #{invoice.invoiceNumber}
-                                  </span>
-                                  <span className="font-sans text-[12px] font-medium text-on-surface-variant">
-                                    {invoice.period}
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="col-span-12 flex items-center justify-between md:col-span-3 md:justify-end">
-                                <span className="font-label-sm text-label-sm text-on-surface-variant uppercase md:hidden">
-                                  Due
-                                </span>
-                                <span className="font-label-md text-label-md font-bold text-destructive">
-                                  {formatCurrency(invoice.due)}
-                                </span>
-                              </div>
-                              <div className="col-span-12 flex items-center justify-between md:col-span-2 md:justify-center">
-                                <span className="font-label-sm text-label-sm text-on-surface-variant uppercase md:hidden">
-                                  Status
-                                </span>
-                                <span
-                                  className={cn(
-                                    'inline-flex items-center rounded-full px-2.5 py-1 font-label-sm text-label-sm font-semibold',
-                                    invoiceStatusStyles[invoice.status]
-                                  )}
-                                >
-                                  {statusLabel}
-                                </span>
-                              </div>
-                              <div className="col-span-12 flex items-center justify-end md:col-span-2 md:justify-end">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  className="gap-2 rounded-lg px-3 font-label-md text-label-md text-white"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    navigate(`/invoice/${invoice.id}`)
-                                  }}
-                                >
-                                  <Wallet className="size-4" />
-                                  Record Payment
-                                </Button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : null}
                     </div>
                   )
                 })

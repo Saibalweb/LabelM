@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase'
+import { round2 } from '@/lib/format'
+import { DEFAULT_PAGE_SIZE } from '@/lib/pagination'
 import type {
   CustomerLabelCount,
   Label,
@@ -42,10 +44,6 @@ function toLabel(row: LabelRow): Label {
     invoiceId: row.invoice_id,
     createdAt: row.created_at,
   }
-}
-
-function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100
 }
 
 function sanitizeTerm(value: string): string {
@@ -118,7 +116,7 @@ function buildListQuery(filters: LabelFilters = {}, matchingIds: number[] = []) 
 export const labelService = {
   async list(
     filters: LabelFilters = {},
-    { page = 1, pageSize = 25, sortBy = 'newest' }: Partial<LabelListParams> = {}
+    { page = 1, pageSize = DEFAULT_PAGE_SIZE, sortBy = 'newest' }: Partial<LabelListParams> = {}
   ): Promise<LabelListResult> {
     const sort = sortColumn[sortBy]
     const matchingIds = await resolveSearchIds(filters)
@@ -212,18 +210,20 @@ export const labelService = {
     return data ? toLabel(data as unknown as LabelRow) : null
   },
 
-  async create(input: LabelInput): Promise<Label> {
-    const { data: settings } = await supabase
-      .from('app_settings')
-      .select('label_prefix')
-      .eq('id', 1)
+  async getBySlNo(slNo: string): Promise<Label | null> {
+    const { data, error } = await supabase
+      .from('labels')
+      .select(LABEL_COLUMNS)
+      .eq('sl_no', slNo.trim())
       .maybeSingle()
-    const prefix = (settings as { label_prefix?: string } | null)?.label_prefix || 'LBL'
+    if (error) throw new Error(error.message)
+    return data ? toLabel(data as unknown as LabelRow) : null
+  },
 
-    const { data: slNo, error: slErr } = await supabase.rpc('next_document_number', {
-      p_kind: 'label',
-      p_prefix: prefix,
-      p_digits: 4,
+  async create(input: LabelInput): Promise<Label> {
+    const { data: slNo, error: slErr } = await supabase.rpc('next_label_number', {
+      p_label_date: input.date,
+      p_min_digits: 6,
     })
     if (slErr) throw new Error(slErr.message)
 

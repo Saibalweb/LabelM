@@ -11,25 +11,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { useAppSettingsQuery, useUpdateAppSettings } from '@/hooks/queries'
+import { useAppSettingsQuery, useCompanyProfileQuery, useUpdateAppSettings } from '@/hooks/queries'
 import { SectionHeader } from '@/components/settings/SectionHeader'
+import { ScaledLabelPreview } from '@/components/labels/LabelPaperFrame'
 import {
   CUSTOM_PRESET_ID,
   findPreset,
+  isCompactLabel,
   LABEL_PRESETS,
   resolveLabelDimensions,
   validateLabelSize,
 } from '@/lib/labelPresets'
+import { MANDATORY_LABEL_OPTIONS, isMandatoryLabelOption } from '@/lib/documentOptions'
 import type { AppSettings, AppSettingsInput, InvoiceOptions, LabelOptions } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const inputClass =
   'h-10 w-full rounded-lg border border-outline-variant/70 bg-surface-container-lowest px-3 font-sans text-[13px] text-on-surface outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60'
 
+const COMPACT_LAYOUT_NOTE =
+  'Compact 2 × 1 layout prints company, customer, date, weight, amount and barcode. Rate, phone and address are hidden at this size.'
+
 const LABEL_TOGGLES: { key: keyof LabelOptions; label: string }[] = [
   { key: 'showCompanyName', label: 'Company name' },
   { key: 'showCustomerName', label: 'Customer name' },
   { key: 'showSlNo', label: 'SL No' },
+  { key: 'showBarcode', label: 'Barcode' },
   { key: 'showDate', label: 'Date' },
   { key: 'showWeight', label: 'Weight' },
   { key: 'showRate', label: 'Rate' },
@@ -53,17 +60,30 @@ function ToggleRow({
   label,
   checked,
   disabled,
+  required,
   onCheckedChange,
 }: {
   label: string
   checked: boolean
   disabled: boolean
+  required?: boolean
   onCheckedChange: (value: boolean) => void
 }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg border border-outline-variant/60 px-3 py-2">
-      <span className="font-sans text-[13px] text-on-surface">{label}</span>
-      <Switch checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
+      <span className="flex items-center gap-2 font-sans text-[13px] text-on-surface">
+        {label}
+        {required ? (
+          <span className="rounded-full bg-surface-container px-2 py-0.5 font-label-sm text-[10px] tracking-wide text-on-surface-variant uppercase">
+            Required
+          </span>
+        ) : null}
+      </span>
+      <Switch
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={required ? undefined : onCheckedChange}
+      />
     </div>
   )
 }
@@ -82,14 +102,17 @@ function SummaryTile({ label, value }: { label: string; value: string }) {
 function ToggleChips({
   toggles,
   options,
+  requiredKeys = [],
 }: {
   toggles: { key: string; label: string }[]
   options: Record<string, boolean>
+  requiredKeys?: string[]
 }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {toggles.map((toggle) => {
-        const on = options[toggle.key]
+        const required = requiredKeys.includes(toggle.key)
+        const on = required || options[toggle.key]
         return (
           <span
             key={toggle.key}
@@ -102,6 +125,7 @@ function ToggleChips({
           >
             {on ? <Check className="size-3" /> : <Minus className="size-3" />}
             {toggle.label}
+            {required ? <span className="text-[9px] tracking-wide uppercase opacity-70">· req</span> : null}
           </span>
         )
       })}
@@ -114,7 +138,6 @@ function toInput(settings: AppSettings): AppSettingsInput {
     labelPreset: settings.labelPreset,
     labelWidthMm: settings.labelWidthMm,
     labelHeightMm: settings.labelHeightMm,
-    labelPrefix: settings.labelPrefix,
     invoicePrefix: settings.invoicePrefix,
     autoMarkPrinted: settings.autoMarkPrinted,
     labelOptions: settings.labelOptions,
@@ -124,6 +147,7 @@ function toInput(settings: AppSettings): AppSettingsInput {
 
 export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
   const { data } = useAppSettingsQuery()
+  const { data: company } = useCompanyProfileQuery()
   const updateSettings = useUpdateAppSettings()
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState<AppSettingsInput | null>(null)
@@ -159,10 +183,14 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
     )
   }
 
-  const setLabelOption = (key: keyof LabelOptions, value: boolean) =>
+  const setLabelOption = (key: keyof LabelOptions, value: boolean) => {
+    if (isMandatoryLabelOption(key)) return
     setForm((prev) =>
-      prev ? { ...prev, labelOptions: { ...prev.labelOptions, [key]: value } } : prev
+      prev
+        ? { ...prev, labelOptions: { ...prev.labelOptions, [key]: value } }
+        : prev
     )
+  }
 
   const setInvoiceOption = (key: keyof InvoiceOptions, value: boolean) =>
     setForm((prev) =>
@@ -175,8 +203,16 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
       toast.error(validation?.error ?? 'Invalid label size.')
       return
     }
+    // Never persist a blank label: force the mandatory fields on.
+    const payload: AppSettingsInput = {
+      ...form,
+      labelOptions: { ...form.labelOptions },
+    }
+    for (const key of MANDATORY_LABEL_OPTIONS) {
+      payload.labelOptions[key] = true
+    }
     try {
-      await updateSettings.mutateAsync(form)
+      await updateSettings.mutateAsync(payload)
       toast.success('Label & invoice settings saved')
       setEditing(false)
     } catch {
@@ -189,13 +225,24 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
       ? (findPreset(data.labelPreset)?.label ?? `${data.labelWidthMm} × ${data.labelHeightMm} mm`)
       : `${data?.labelWidthMm ?? '—'} × ${data?.labelHeightMm ?? '—'} mm (Custom)`
 
+  const summaryDims = data
+    ? resolveLabelDimensions(data.labelPreset, data.labelWidthMm, data.labelHeightMm)
+    : null
+  const formDims = form
+    ? resolveLabelDimensions(form.labelPreset, form.labelWidthMm, form.labelHeightMm)
+    : null
+  const summaryCompact = summaryDims
+    ? isCompactLabel(summaryDims.widthMm, summaryDims.heightMm)
+    : false
+  const formCompact = formDims ? isCompactLabel(formDims.widthMm, formDims.heightMm) : false
+
   return (
     <>
       <section className="space-y-4">
         <SectionHeader
           icon={<Tag className="size-5" />}
           title="Label & Printing"
-          description="Size, numbering prefixes and printed fields."
+          description="Size, numbering and printed fields."
           action={
             canEdit ? (
               <Button
@@ -215,8 +262,34 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
         <div className="space-y-5 rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <SummaryTile label="Label size" value={presetLabel} />
-            <SummaryTile label="Label prefix" value={data?.labelPrefix ?? 'LBL'} />
+            <SummaryTile label="Label no. format" value="YY + 6 digits" />
             <SummaryTile label="Invoice prefix" value={data?.invoicePrefix ?? 'INV'} />
+          </div>
+
+          <div className="space-y-2">
+            <p className="font-label-sm text-label-sm tracking-wider text-on-surface-variant uppercase">
+              Label preview
+            </p>
+            {data && summaryDims ? (
+              <>
+                <ScaledLabelPreview
+                  widthMm={summaryDims.widthMm}
+                  heightMm={summaryDims.heightMm}
+                  options={data.labelOptions}
+                  company={company}
+                  maxHeightPx={280}
+                />
+                {summaryCompact ? (
+                  <p className="mt-1.5 text-center font-sans text-[12px] text-on-surface-variant">
+                    {COMPACT_LAYOUT_NOTE}
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <p className="font-body-md text-body-md text-on-surface-variant">
+                Loading label settings…
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -226,6 +299,7 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
             <ToggleChips
               toggles={LABEL_TOGGLES}
               options={(data?.labelOptions ?? {}) as Record<string, boolean>}
+              requiredKeys={MANDATORY_LABEL_OPTIONS}
             />
           </div>
 
@@ -324,46 +398,41 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
                       />
                     </label>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="rounded border border-dashed border-outline-variant bg-surface-container"
-                      style={{
-                        width: `${Math.min(96, (form.labelWidthMm / 101.6) * 96)}px`,
-                        height: `${Math.min(96, (form.labelHeightMm / 152.4) * 96)}px`,
-                      }}
-                    />
-                    <p
-                      className={`font-sans text-[12px] ${
-                        !validation?.ok
-                          ? 'text-destructive'
-                          : validation?.warning
-                            ? 'text-tertiary'
-                            : 'text-on-surface-variant'
-                      }`}
-                    >
-                      {!validation?.ok
-                        ? validation?.error
-                        : validation?.warning ??
-                          `Preview · ${form.labelWidthMm} × ${form.labelHeightMm} mm`}
-                    </p>
-                  </div>
+                  {formDims ? (
+                    <div className="space-y-1">
+                      <ScaledLabelPreview
+                        widthMm={formDims.widthMm}
+                        heightMm={formDims.heightMm}
+                        options={form.labelOptions}
+                        company={company}
+                        maxHeightPx={260}
+                      />
+                      <p
+                        className={`text-center font-sans text-[12px] ${
+                          !validation?.ok
+                            ? 'text-destructive'
+                            : validation?.warning
+                              ? 'text-tertiary'
+                              : 'text-on-surface-variant'
+                        }`}
+                      >
+                        {!validation?.ok
+                          ? validation?.error
+                          : validation?.warning ??
+                            `Preview · ${formDims.widthMm} × ${formDims.heightMm} mm`}
+                      </p>
+                      {formCompact ? (
+                        <p className="text-center font-sans text-[12px] text-on-surface-variant">
+                          {COMPACT_LAYOUT_NOTE}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="h-px w-full bg-outline-variant/60" />
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1">
-                    <span className="font-sans text-[12px] font-medium text-on-surface-variant">
-                      Label prefix
-                    </span>
-                    <input
-                      className={inputClass}
-                      value={form.labelPrefix}
-                      onChange={(e) =>
-                        setForm((prev) => (prev ? { ...prev, labelPrefix: e.target.value } : prev))
-                      }
-                    />
-                  </label>
                   <label className="flex flex-col gap-1">
                     <span className="font-sans text-[12px] font-medium text-on-surface-variant">
                       Invoice prefix
@@ -390,7 +459,8 @@ export function LabelPrintingSection({ canEdit }: { canEdit: boolean }) {
                         key={toggle.key}
                         label={toggle.label}
                         checked={form.labelOptions[toggle.key]}
-                        disabled={false}
+                        disabled={isMandatoryLabelOption(toggle.key)}
+                        required={isMandatoryLabelOption(toggle.key)}
                         onCheckedChange={(value) => setLabelOption(toggle.key, value)}
                       />
                     ))}

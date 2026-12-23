@@ -48,6 +48,9 @@ test('invoice wizard, payment lifecycle and status recalculation', async ({ page
   await expect(page.getByText('₹600.00').first()).toBeVisible()
   // Payment history attributes the payment to the recording employee
   await expect(page.getByText(/· by /).first()).toBeVisible()
+  // The live account summary appears at the bottom of the invoice document
+  await expect(page.getByTestId('invoice-account-summary')).toBeVisible()
+  await expect(page.getByText('Total Remaining Payment')).toBeVisible()
 
   // Record the remainder → Paid
   await page.getByRole('button', { name: 'Record Payment' }).click()
@@ -61,7 +64,7 @@ test('invoice wizard, payment lifecycle and status recalculation', async ({ page
   await page.goto('/')
   await page.getByPlaceholder('Search customer or SL No..').fill(custName)
   await expect(page.getByText(/Showing 1-2 of 2/)).toBeVisible({ timeout: 10_000 })
-  await page.locator('[role="button"]').filter({ hasText: /#LBL-/ }).first().click()
+  await page.locator('[role="button"]').filter({ hasText: /#\d{8}/ }).first().click()
   await page.waitForURL(/\/preview\/\d+/)
   await expect(page.getByRole('button', { name: 'Invoiced — Locked' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit Label' })).toHaveCount(0)

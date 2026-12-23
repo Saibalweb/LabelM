@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ScaleStatusChip } from '@/components/scale/ScaleStatusChip'
 import {
   Dialog,
   DialogClose,
@@ -14,7 +15,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label as FieldLabel } from '@/components/ui/label'
 import { useCustomersQuery, useUpdateLabel } from '@/hooks/queries'
-import { formatCurrency } from '@/lib/format'
+import { useWeighingScale } from '@/hooks/useWeighingScale'
+import { formatCurrency, formatWeightInput, round2 } from '@/lib/format'
 import type { Label } from '@/lib/types'
 
 interface LabelEditDialogProps {
@@ -30,10 +32,6 @@ interface FormState {
   rate: string
 }
 
-function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100
-}
-
 export function LabelEditDialog({ open, onOpenChange, label }: LabelEditDialogProps) {
   const { data: customers = [] } = useCustomersQuery()
   const updateLabel = useUpdateLabel()
@@ -47,8 +45,15 @@ export function LabelEditDialog({ open, onOpenChange, label }: LabelEditDialogPr
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  const scale = useWeighingScale()
+  const weightFocusedRef = useRef(false)
+  const handledCaptureSeq = useRef(scale.captureSeq)
+  const openedAt = useRef(0)
+  const billed = label?.invoiceId != null
+
   useEffect(() => {
     if (open && label) {
+      openedAt.current = Date.now()
       setForm({
         customerId: label.customerId,
         date: label.date,
@@ -59,7 +64,15 @@ export function LabelEditDialog({ open, onOpenChange, label }: LabelEditDialogPr
     }
   }, [open, label])
 
-  const billed = label?.invoiceId != null
+  useEffect(() => {
+    const capture = scale.captured
+    if (!open || billed || !capture) return
+    if (handledCaptureSeq.current === scale.captureSeq) return
+    if (!scale.settings.autoFill || scale.paused || weightFocusedRef.current) return
+    if (capture.at < openedAt.current) return
+    handledCaptureSeq.current = scale.captureSeq
+    setForm((current) => ({ ...current, weight: formatWeightInput(capture.weightGrams) }))
+  }, [open, billed, scale.captured, scale.captureSeq, scale.settings.autoFill, scale.paused])
 
   const amount = useMemo(() => {
     const weight = parseFloat(form.weight)
@@ -171,6 +184,12 @@ export function LabelEditDialog({ open, onOpenChange, label }: LabelEditDialogPr
                   step="0.001"
                   value={form.weight}
                   onChange={(e) => setForm((f) => ({ ...f, weight: e.target.value }))}
+                  onFocus={() => {
+                    weightFocusedRef.current = true
+                  }}
+                  onBlur={() => {
+                    weightFocusedRef.current = false
+                  }}
                   className="h-11 px-4 text-base"
                 />
               </div>
@@ -188,6 +207,12 @@ export function LabelEditDialog({ open, onOpenChange, label }: LabelEditDialogPr
                 />
               </div>
             </div>
+
+            <ScaleStatusChip
+              onUse={(grams) =>
+                setForm((current) => ({ ...current, weight: formatWeightInput(grams) }))
+              }
+            />
 
             <div className="flex items-center justify-between rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3">
               <span className="font-label-sm text-label-sm tracking-wider text-on-surface-variant uppercase">

@@ -211,20 +211,19 @@ describe('labelService.list — filter mapping', () => {
 
 describe('labelService.create', () => {
   it('reserves a document number and inserts with a rounded amount', async () => {
-    supabaseMock.rpc.mockResolvedValue({ data: 'LBL-0007', error: null })
+    supabaseMock.rpc.mockResolvedValue({ data: '26000007', error: null })
     const { query, calls } = createChain(() => ({ data: labelRow, error: null }))
     supabaseMock.from.mockReturnValue(query)
 
     await labelService.create({ customerId: 5, date: '2026-09-24', weight: 12.5, rate: 42 })
 
-    expect(supabaseMock.rpc).toHaveBeenCalledWith('next_document_number', {
-      p_kind: 'label',
-      p_prefix: 'LBL',
-      p_digits: 4,
+    expect(supabaseMock.rpc).toHaveBeenCalledWith('next_label_number', {
+      p_label_date: '2026-09-24',
+      p_min_digits: 6,
     })
     const insertArgs = calls.find((c) => c.method === 'insert')?.args[0] as Record<string, unknown>
     expect(insertArgs).toMatchObject({
-      sl_no: 'LBL-0007',
+      sl_no: '26000007',
       customer_id: 5,
       label_date: '2026-09-24',
       weight: 12.5,
@@ -236,7 +235,7 @@ describe('labelService.create', () => {
   })
 
   it('rounds half values up to 2 decimals (half-up)', async () => {
-    supabaseMock.rpc.mockResolvedValue({ data: 'LBL-0008', error: null })
+    supabaseMock.rpc.mockResolvedValue({ data: '26000008', error: null })
     const { query, calls } = createChain(() => ({ data: labelRow, error: null }))
     supabaseMock.from.mockReturnValue(query)
 
@@ -383,6 +382,31 @@ describe('labelService.remove / stats / counts', () => {
       { customerId: 1, count: 5 },
       { customerId: 2, count: 0 },
     ])
+  })
+})
+
+describe('labelService.getBySlNo', () => {
+  it('looks up an exact serial and maps the row', async () => {
+    const { query, calls } = createChain(() => ({ data: labelRow, error: null }))
+    supabaseMock.from.mockReturnValue(query)
+
+    const label = await labelService.getBySlNo('  LBL-0001  ')
+
+    expect(filterCalls(calls, 'eq')).toEqual([['sl_no', 'LBL-0001']])
+    expect(calls.some((c) => c.method === 'maybeSingle')).toBe(true)
+    expect(label?.slNo).toBe('LBL-0001')
+  })
+
+  it('returns null when no label matches', async () => {
+    const { query } = createChain(() => ({ data: null, error: null }))
+    supabaseMock.from.mockReturnValue(query)
+    await expect(labelService.getBySlNo('LBL-9999')).resolves.toBeNull()
+  })
+
+  it('propagates lookup errors', async () => {
+    const { query } = createChain(() => ({ data: null, error: new Error('lookup failed') }))
+    supabaseMock.from.mockReturnValue(query)
+    await expect(labelService.getBySlNo('LBL-0001')).rejects.toThrow('lookup failed')
   })
 })
 

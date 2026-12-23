@@ -1,0 +1,220 @@
+LABEL & INVOICE NUMBERING OPTIONS
+=================================
+
+Each numbering scheme has three choices:
+  - Prefix (LBL, INV, company initials, branch code, etc.)
+  - Reset period (never, yearly, financial year, monthly, daily, per customer, per batch)
+  - Identifier style (sequential, numeric, random, check digit)
+
+
+LABEL NUMBERING OPTIONS
+-----------------------
+
+1. Prefix + running number (current)
+   Example: LBL-0001 -> LBL-10000
+   Resets: Never
+   Length: 8-10 characters
+   Best for: Simple internal labels
+
+2. Prefix + 6-digit number
+   Example: LBL-000001
+   Resets: Never
+   Length: 10 characters
+   Best for: Uniform width
+
+3. Prefix + calendar year
+   Example: LBL-2026-0001
+   Resets: January 1
+   Length: 13 characters
+   Best for: Year-wise records (current plan)
+
+4. Prefix + financial year
+   Example: LBL-2026-27-0001
+   Resets: April 1
+   Length: 16 characters
+   Best for: Matching FY accounting
+
+5. Prefix + year + month
+   Example: LBL-2026-12-0001
+   Resets: Monthly
+   Length: 16 characters
+   Best for: Monthly batches
+
+6. Prefix + year + month + day
+   Example: LBL-2026-12-13-0001
+   Resets: Daily
+   Length: 19 characters
+   Best for: Very high volume
+
+7. Prefix + customer ID
+   Example: LBL-C001-0001
+   Resets: Per customer
+   Length: 12 characters
+   Best for: Customer traceability
+
+8. Prefix + batch/lot
+   Example: LBL-B2627-0001
+   Resets: Per batch
+   Length: 13 characters
+   Best for: Batch tracking
+
+9. Numeric year + sequence
+   Example: 20260001
+   Resets: Yearly
+   Length: 8 characters
+   Best for: Simple numeric scanning
+
+10. Numeric global sequence
+    Example: 000001
+    Resets: Never
+    Length: 6 characters
+    Best for: Simplest numeric format
+
+11. Random short code
+    Example: LBL-7K3F9Q
+    Resets: None
+    Length: 10 characters
+    Best for: Non-sequential IDs
+
+12. Sequence + check digit
+    Example: LBL-0001-7
+    Resets: Never
+    Length: 10 characters
+    Best for: Manual-entry validation
+
+13. Company/branch prefix
+    Example: UML-2026-0001
+    Resets: Yearly
+    Length: 13 characters
+    Best for: Multi-company/branch
+
+14. Multiple label series
+    Example: GOLD-2026-0001, SILVER-2026-0001
+    Resets: Yearly
+    Length: 14 characters
+    Best for: Product-type series
+
+
+INVOICE NUMBERING OPTIONS
+-------------------------
+
+1. Prefix + running number (current)
+   Example: INV-0001
+   Resets: Never
+   Length: 8 characters
+   GST note: Allowed, but not FY-reset
+
+2. Prefix + 6-digit number
+   Example: INV-000001
+   Resets: Never
+   Length: 10 characters
+   GST note: Allowed
+
+3. Prefix + calendar year
+   Example: INV-2026-0001
+   Resets: January 1
+   Length: 13 characters
+   GST note: Unique, but splits a financial year
+
+4. Prefix + financial year
+   Example: INV-2026-27-0001
+   Resets: April 1
+   Length: 16 characters
+   GST note: GST-friendly; exactly at the 16-character limit
+
+5. Short financial year format
+   Example: INV-2627-0001
+   Resets: April 1
+   Length: 13 characters
+   GST note: GST-friendly; more compact
+
+6. Prefix + year + month
+   Example: INV-2026-12-0001
+   Resets: Monthly
+   Length: 16 characters
+   GST note: Unique; not financial-year reset
+
+7. Customer-wise
+   Example: INV-C001-0001
+   Resets: Per customer
+   Length: 12 characters
+   GST note: Check with accountant (multiple series)
+
+8. Billing-period based
+   Example: INV-2026-09-0001
+   Resets: Monthly
+   Length: 16 characters
+   GST note: Unique; not financial-year reset
+
+9. Branch prefix + financial year
+   Example: UML/2627/0001
+   Resets: April 1
+   Length: 13 characters
+   GST note: GST-friendly multiple series
+
+10. Numeric year + sequence
+    Example: 2026000001
+    Resets: Yearly
+    Length: 10 characters
+    GST note: Allowed
+
+11. Multiple invoice series
+    Example: A/2627/0001, B/2627/0001
+    Resets: April 1
+    Length: 11 characters
+    GST note: GST-friendly multiple series
+
+12. Sequence + check digit
+    Example: INV-0001-7
+    Resets: Never
+    Length: 10 characters
+    GST note: Allowed
+
+
+IMPORTANT CONSTRAINTS
+---------------------
+
+GST INVOICES (INDIA)
+  - Invoice numbers must be consecutive.
+  - They must be unique within the financial year.
+  - Maximum length is 16 characters.
+  - Only letters, digits, hyphen (-), and slash (/) are allowed.
+  - Confirm with the client's accountant whether this app issues GST tax invoices.
+  - Labels have no GST numbering rule.
+
+BARCODE WIDTH ON 50 x 50 MM LABELS
+  - Up to 13 characters fits comfortably at a 0.25 mm module.
+  - 16 characters is borderline but likely fits.
+  - 19+ characters (daily numbering) will be too dense; use a larger label
+    or a shorter code.
+  - Code 128 supports all examples above.
+  - Slash-based formats require allowing "/" in barcode validation.
+
+
+RECOMMENDED SHORTLIST
+---------------------
+
+Not GST / simple:
+  - Labels:   LBL-2026-0001
+  - Invoices: INV-2026-0001
+
+GST-registered:
+  - Invoices: INV-2026-27-0001 (16 characters)
+    or        INV-2627-0001   (13 characters, more compact)
+  - Labels:   LBL-2026-0001
+
+Avoid for v1:
+  - Per-customer, per-batch, and daily numbering unless the client has a
+    clear operational need. They add counter complexity and/or make the
+    barcode too wide.
+
+
+QUESTIONS FOR THE CLIENT
+------------------------
+
+1. Are invoices from this app your GST tax invoices?
+2. Should numbers reset every year / financial year, or run continuously?
+3. One series, or multiple series for branches/business units?
+4. Is the standard label size 50 x 50 mm?
+5. Do you need customer/batch information inside the number, or is it enough
+   to keep that information in the records/barcode payload?

@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { CompanyDetailsSection } from '@/components/settings/CompanyDetailsSection'
 import { LabelPrintingSection } from '@/components/settings/LabelPrintingSection'
+import { ScaleSettingsCard } from '@/components/scale/ScaleSettingsCard'
 import { SectionHeader } from '@/components/settings/SectionHeader'
 import { ChangePasswordDialog } from '@/components/settings/ChangePasswordDialog'
 import { useAppSelector } from '@/store/hooks'
@@ -267,6 +268,8 @@ export function Settings() {
           <CompanyDetailsSection canEdit={canManageTeam} />
 
           <LabelPrintingSection canEdit={canManageTeam} />
+
+          <ScaleSettingsCard />
 
           <section className="space-y-4">
             <SectionHeader

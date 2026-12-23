@@ -94,4 +94,41 @@ describe('InvoicePrintCard', () => {
     expect(screen.getByText('Snapshot Name')).toBeInTheDocument()
     expect(screen.queryByText('Joined Row Name')).not.toBeInTheDocument()
   })
+
+  it('renders the live previous and current account summary', () => {
+    render(
+      <InvoicePrintCard
+        invoice={{
+          ...invoice,
+          accountSummary: {
+            invoiceId: invoice.id,
+            previousTotalWeight: 125.5,
+            previousTotalAmount: 4500,
+            previousTotalPaid: 3000,
+            previousTotalDue: 1500,
+            currentTotalWeight: 10,
+            currentTotalAmount: 1000,
+            currentPaid: 400,
+            currentDue: 600,
+            totalRemaining: 2100,
+          },
+        }}
+        company={company}
+      />
+    )
+
+    expect(screen.getByTestId('invoice-account-summary')).toBeInTheDocument()
+    expect(screen.getByText('Account Summary')).toBeInTheDocument()
+    expect(screen.getByText('Previous Total Weight')).toBeInTheDocument()
+    expect(screen.getByText('125.50 g')).toBeInTheDocument()
+    expect(screen.getByText('Previous Payments Received')).toBeInTheDocument()
+    expect(screen.getByText('₹3,000.00')).toBeInTheDocument()
+    expect(screen.getByText('Current Invoice Paid')).toBeInTheDocument()
+    expect(screen.getByText('₹400.00')).toBeInTheDocument()
+    expect(screen.getByText('Current Invoice Remaining')).toBeInTheDocument()
+    expect(screen.getByText('₹600.00')).toBeInTheDocument()
+    expect(screen.getByText('Total Remaining Payment')).toBeInTheDocument()
+    expect(screen.getByText('₹2,100.00')).toBeInTheDocument()
+    expect(screen.getByText(/Account summary as of/)).toBeInTheDocument()
+  })
 })

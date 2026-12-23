@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Route, Navigate, Routes } from 'react-router-dom'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { RequireAuth, RequireRole } from '@/components/auth/RequireAuth'
@@ -15,11 +16,20 @@ import { Customers } from '@/pages/customers'
 import { Invoices } from '@/pages/invoices'
 import { CreateInvoice } from '@/pages/createInvoice'
 import { Dues } from '@/pages/dues'
+import { CustomerAccount } from '@/pages/customerAccount'
 import { InvoiceDetails } from '@/pages/invoiceDetails'
 import { Settings } from '@/pages/settings'
 import { Team } from '@/pages/team'
 import { ComingSoon } from '@/components/ui/coming-soon'
 import { TRIAL_MODE } from '@/lib/env'
+
+const ScaleSimulatorPanel = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/components/scale/ScaleSimulatorPanel').then((module) => ({
+        default: module.ScaleSimulatorPanel,
+      }))
+    )
+  : null
 
 function App() {
   return (
@@ -54,6 +64,7 @@ function App() {
             }
           />
           <Route path="/dues" element={<Dues />} />
+          <Route path="/dues/customer/:customerId" element={<CustomerAccount />} />
           <Route path="/invoice/:id" element={<InvoiceDetails />} />
           <Route path="/settings" element={<Settings />} />
           <Route
@@ -75,6 +86,12 @@ function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+
+      {ScaleSimulatorPanel ? (
+        <Suspense fallback={null}>
+          <ScaleSimulatorPanel />
+        </Suspense>
+      ) : null}
     </>
   )
 }

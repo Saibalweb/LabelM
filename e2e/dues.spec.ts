@@ -6,7 +6,7 @@ test.describe.configure({ mode: 'serial' })
 const suffix = Date.now().toString(36)
 const custName = `E2E Dues Cust ${suffix}`
 
-test('dues aggregation, search, sort, expand and record-payment link', async ({ page }) => {
+test('dues aggregation, search, sort and customer account payment page', async ({ page }) => {
   stubPrint(page)
   await login(page)
 
@@ -58,12 +58,19 @@ test('dues aggregation, search, sort, expand and record-payment link', async ({ 
   await page.getByRole('button', { name: /Apply Filters/ }).click()
   await expect(page.getByRole('main').getByText(custName).first()).toBeVisible()
 
-  // Expand the row to reveal the invoice
+  // Open the dedicated customer Due/Payment page instead of expanding a row
   await page.getByRole('button', { name: new RegExp(custName) }).click()
-  await expect(page.getByText(/Partial \(33%\)/)).toBeVisible()
+  await page.waitForURL(/\/dues\/customer\/\d+/)
+  await expect(
+    page.getByRole('main').getByRole('heading', { name: custName, exact: true })
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Receive Payment' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Pay INV-/ }).first()).toBeVisible()
+  await expect(page.getByTestId('customer-total-outstanding')).toHaveText('₹1,000')
+  await expect(page.getByText('Customer Payment History')).toBeVisible()
 
-  // Record-payment link navigates to the invoice
-  await page.getByRole('button', { name: 'Record Payment' }).click()
+  // Viewing an invoice still opens its full payment details
+  await page.getByRole('button', { name: /^View INV-/ }).first().click()
   await page.waitForURL(/\/invoice\/\d+/)
   await expect(page.getByRole('button', { name: 'Record Payment' })).toBeVisible()
 

@@ -18,7 +18,7 @@ test('label lifecycle: create → preview → edit → print', async ({ page }) 
 
   // Create a label
   await createLabel(page, { customerId, weight: '5' })
-  await expect(page.getByText(new RegExp('SL No: LBL-'))).toBeVisible()
+  await expect(page.getByText(/SL No: \d{8}/)).toBeVisible()
   await expect(page.getByText('₹500.00')).toBeVisible()
 
   // Edit: change weight to 10 → amount recomputes to 1000

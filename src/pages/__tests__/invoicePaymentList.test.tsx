@@ -32,11 +32,14 @@ const data = vi.hoisted(() => ({
     payments: [
       {
         id: 1,
+        receiptId: 9,
+        receiptAmount: 400,
         amount: 400,
         date: '2026-09-22',
         mode: 'cash',
         notes: null,
         receivedBy: 'Ada Lovelace',
+        createdAt: '2026-09-22T10:00:00Z',
       },
     ],
   } satisfies Invoice,

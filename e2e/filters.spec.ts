@@ -8,7 +8,7 @@ const custName = `E2E Filter Cust ${suffix}`
 
 async function createLabelCapture(page: import('@playwright/test').Page, customerId: string, weight: string) {
   await createLabel(page, { customerId, weight })
-  const text = await page.getByText(/SL No: LBL-/).innerText()
+  const text = await page.getByText(/SL No: \d{8}/).innerText()
   return text.replace('SL No: ', '').trim()
 }
 
@@ -33,21 +33,21 @@ test('dashboard search, filters, presets and sorting', async ({ page }) => {
   await expect(page.getByText(/Showing 1-3 of 3/)).toBeVisible({ timeout: 10_000 })
 
   // Default newest sort shows the last-created label first (same date, id desc)
-  let rows = page.locator('[role="button"]').filter({ hasText: /#LBL-/ })
+  let rows = page.locator('[role="button"]').filter({ hasText: /#\d{8}/ })
   await expect(rows.first()).toContainText(`#${third}`)
 
   // Sort: amount low → high brings the 100-amount label first
   await page.getByRole('button', { name: /Filters/ }).click()
   await page.getByRole('combobox').selectOption('Amount: Low → High')
   await page.getByRole('button', { name: /Apply Filters/ }).click()
-  rows = page.locator('[role="button"]').filter({ hasText: /#LBL-/ })
+  rows = page.locator('[role="button"]').filter({ hasText: /#\d{8}/ })
   await expect(rows.first()).toContainText(`#${second}`)
 
   // Sort: amount high → low brings the 1000-amount label first
   await page.getByRole('button', { name: /Filters/ }).click()
   await page.getByRole('combobox').selectOption('Amount: High → Low')
   await page.getByRole('button', { name: /Apply Filters/ }).click()
-  rows = page.locator('[role="button"]').filter({ hasText: /#LBL-/ })
+  rows = page.locator('[role="button"]').filter({ hasText: /#\d{8}/ })
   await expect(rows.first()).toContainText(`#${third}`)
 
   // Unprinted preset applies (all three are drafts) and shows the active badge

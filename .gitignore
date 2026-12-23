@@ -1,4 +1,5 @@
 # Logs
+/video
 logs
 *.log
 npm-debug.log*

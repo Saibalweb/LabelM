@@ -32,10 +32,9 @@ const settingsRow = {
   label_preset: '100x150',
   label_width_mm: '100',
   label_height_mm: '150',
-  label_prefix: 'ML',
   invoice_prefix: 'INV',
   auto_mark_printed: true,
-  label_options: { showCompanyName: false, showRate: true },
+  label_options: { showRate: true, showPhone: true },
   invoice_options: { showDueDate: false },
 }
 
@@ -105,11 +104,13 @@ describe('settingsService.getAppSettings', () => {
     expect(settings.labelPreset).toBe('100x150')
     expect(settings.labelWidthMm).toBe(100)
     expect(settings.labelHeightMm).toBe(150)
-    expect(settings.labelPrefix).toBe('ML')
+    expect(settings.invoicePrefix).toBe('INV')
     expect(settings.autoMarkPrinted).toBe(true)
     // overridden keys apply, untouched keys keep defaults
-    expect(settings.labelOptions.showCompanyName).toBe(false)
     expect(settings.labelOptions.showRate).toBe(true)
+    expect(settings.labelOptions.showPhone).toBe(true)
+    // mandatory fields are always on
+    expect(settings.labelOptions.showCompanyName).toBe(true)
     expect(settings.labelOptions.showAmount).toBe(true)
     expect(settings.invoiceOptions.showDueDate).toBe(false)
     expect(settings.invoiceOptions.showGst).toBe(true)
@@ -120,9 +121,9 @@ describe('settingsService.getAppSettings', () => {
     supabaseMock.from.mockReturnValue(query)
 
     const settings = await settingsService.getAppSettings()
-    expect(settings.labelPreset).toBe('60x40')
-    expect(settings.labelWidthMm).toBe(60)
-    expect(settings.labelHeightMm).toBe(40)
+    expect(settings.labelPreset).toBe('50x50')
+    expect(settings.labelWidthMm).toBe(50)
+    expect(settings.labelHeightMm).toBe(50)
     expect(settings.invoiceOptions.showDueDate).toBe(true)
   })
 })
@@ -137,13 +138,13 @@ describe('settingsService.updateAppSettings', () => {
       labelPreset: 'custom',
       labelWidthMm: 80,
       labelHeightMm: 120,
-      labelPrefix: 'ML',
       invoicePrefix: 'INV',
       autoMarkPrinted: false,
       labelOptions: {
         showCompanyName: true,
         showCustomerName: true,
         showSlNo: true,
+        showBarcode: true,
         showDate: true,
         showWeight: true,
         showAmount: true,
@@ -172,7 +173,9 @@ describe('settingsService.updateAppSettings', () => {
       label_preset: 'custom',
       label_width_mm: 80,
       label_height_mm: 120,
+      invoice_prefix: 'INV',
     })
+    expect(upsertArgs).not.toHaveProperty('label_prefix')
     expect(settings.labelPreset).toBe('100x150')
   })
 })
